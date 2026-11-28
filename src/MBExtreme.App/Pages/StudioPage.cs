@@ -147,6 +147,35 @@ public sealed partial class StudioPage : ToolPageBase
     /// <summary>Placa de captura escolhida (tela principal), ou null.</summary>
     private string? CardName() => _s.StudioCaptureCard.Length > 0 && CameraOverlay.IsValidName(_s.StudioCaptureCard) ? _s.StudioCaptureCard : null;
 
+    private readonly WrapPanel _sourceChips = new();
+
+    private void BuildSourceChips()
+    {
+        _sourceChips.Children.Clear();
+        _sourceChips.Children.Add(Chips(new[] { "Tela inteira", "Janela de um programa", "Placa de captura (console ou outro PC)" }, _sourceTab, SelectSourceTab));
+    }
+
+    /// <summary>Escolhe de onde vem a imagem: 0 tela, 1 janela, 2 placa de captura.</summary>
+    private void SelectSourceTab(int i)
+    {
+        _sourceTab = i;
+        _displayPanel.Visibility = Vis(i == 0);
+        _windowPanel.Visibility = Vis(i == 1);
+        _cardPanel.Visibility = Vis(i == 2);
+        if (i == 1) RefreshWindows();
+        if (i == 2) _ = RefreshCardsAsync();
+        UpdatePlan();
+        RefreshCaptureButton();
+    }
+
+    /// <summary>Abre a janela "De onde vem a imagem" já na opção pedida (usado pelo "+ Adicionar fonte").</summary>
+    private void OpenCaptureChooser(int tab)
+    {
+        if (tab != _sourceTab) { SelectSourceTab(tab); BuildSourceChips(); }
+        else if (tab == 2) _ = RefreshCardsAsync();
+        ShowEditor("De onde vem a imagem do jogo", _capturePanel, RefreshCaptureButton, 600);
+    }
+
     /// <summary>Lista as placas (dispositivos de vídeo do Windows) e lê a resolução própria da escolhida (até 4K, com o máximo de quadros).</summary>
     private async Task RefreshCardsAsync()
     {
@@ -179,7 +208,8 @@ public sealed partial class StudioPage : ToolPageBase
                 RefreshCaptureButton();
             }));
             string mode = CardName() is { } c && CameraSource.CardModes.TryGetValue(c, out var m) ? m.CardTitle : "o melhor modo que a placa oferecer";
-            _cardPanel.Children.Add(Muted($"Imagem: {mode}. O som da placa aparece em Áudio como um dispositivo de entrada (escolha-o no microfone ou em Adicionar).", 11));
+            _cardPanel.Children.Add(Muted($"Imagem: {mode}.", 11));
+            BuildCardAudio();
         }
         var again = SmallButton("Procurar de novo", async (_, _) => await RefreshCardsAsync());
         again.Margin = new Thickness(0, 4, 0, 4);
@@ -187,6 +217,34 @@ public sealed partial class StudioPage : ToolPageBase
         again.FontSize = 12;
         again.HorizontalAlignment = HorizontalAlignment.Left;
         _cardPanel.Children.Add(again);
+    }
+
+    /// <summary>
+    /// Som da placa: no Windows ela aparece como um "microfone". O MB acha qual é pelo nome da placa e leva esse som para a live
+    /// junto com o som do PC e o seu microfone (antes só dava para usar no lugar do microfone).
+    /// </summary>
+    private void BuildCardAudio()
+    {
+        var inputs = AudioDevices.Microphones();
+        if (CardName() is { } card && (_s.StudioCardAudioId is null || inputs.All(d => d.Id != _s.StudioCardAudioId))
+            && CaptureCardAudio.Find(card, inputs) is { } found)
+        {
+            _s.StudioCardAudioId = found.Id;
+            _s.Save();
+        }
+        _cardPanel.Children.Add(new TextBlock { Text = "Som do jogo (vem pela placa)", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
+        var names = new List<string> { "Sem o som da placa" };
+        names.AddRange(inputs.Select(d => d.Name));
+        int selected = !_s.StudioCardAudio ? 0 : Math.Max(0, inputs.ToList().FindIndex(d => d.Id == _s.StudioCardAudioId) + 1);
+        _cardPanel.Children.Add(Chips(names, selected, i =>
+        {
+            _s.StudioCardAudio = i > 0;
+            if (i > 0) _s.StudioCardAudioId = inputs[i - 1].Id;
+            _s.Save();
+        }));
+        _cardPanel.Children.Add(Muted(selected > 0
+            ? "Entra na live junto com o som do PC e o seu microfone. Se o nome não for o da sua placa, escolha outro acima."
+            : "Não achei o som da placa pelo nome. Escolha acima o dispositivo de som dela (às vezes aparece como \"Digital Audio Interface\").", 11));
     }
 
     /// <summary>A placa como origem: tamanho pelo modo lido (padrão Full HD).</summary>
@@ -553,19 +611,14 @@ public sealed partial class StudioPage : ToolPageBase
         AddLayoutGrips();
 
         // o que capturar fica numa janela pequena (botão na linha de baixo da prévia)
-        var capture = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
-        capture.Children.Add(Chips(new[] { "Tela inteira", "Janela de um programa", "Placa de captura" }, _sourceTab, i =>
+        _capturePanel.Children.Add(new TextBlock
         {
-            _sourceTab = i;
-            _displayPanel.Visibility = Vis(i == 0);
-            _windowPanel.Visibility = Vis(i == 1);
-            _cardPanel.Visibility = Vis(i == 2);
-            if (i == 1) RefreshWindows();
-            if (i == 2) _ = RefreshCardsAsync();
-            UpdatePlan();
-            RefreshCaptureButton();
-        }));
-        _capturePanel.Children.Add(capture);
+            Text = "De onde vem a imagem do jogo?", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2),
+        });
+        _capturePanel.Children.Add(Muted("Tela inteira ou janela: o jogo roda neste PC. Placa de captura: o jogo vem do console (PS5, Xbox, Switch) ou de outro PC pelo cabo HDMI.", 11.5));
+        _sourceChips.Margin = new Thickness(0, 6, 0, 4);
+        BuildSourceChips();
+        _capturePanel.Children.Add(_sourceChips);
         _displayPanel.Children.Add(_displayHost);
         _displayPanel.Visibility = Vis(_sourceTab == 0);
         _capturePanel.Children.Add(_displayPanel);
@@ -2361,11 +2414,13 @@ public sealed partial class StudioPage : ToolPageBase
 
         // ---- áudio
         AudioConfig? audio = null;
-        if (_s.StudioSystemAudio || _s.StudioMicAudio)
+        string? cardAudio = _sourceTab == 2 && CardName() is not null && _s.StudioCardAudio ? _s.StudioCardAudioId : null;
+        if (_s.StudioSystemAudio || _s.StudioMicAudio || cardAudio is not null)
         {
             string? outputId = _outputs.Selected > 0 && _outputs.Selected - 1 < _outList.Count ? _outList[_outputs.Selected - 1].Id : null;
             string? micId = _mics.Selected > 0 && _mics.Selected - 1 < _micList.Count ? _micList[_mics.Selected - 1].Id : null;
-            audio = new AudioConfig(_s.StudioSystemAudio, outputId, (float)_s.StudioSystemVolume, _s.StudioMicAudio, micId, (float)_s.StudioMicVolume, (VoiceEffect)Math.Clamp(_s.StudioVoiceEffect, 0, 2), CurrentAudioProcessing());
+            audio = new AudioConfig(_s.StudioSystemAudio, outputId, (float)_s.StudioSystemVolume, _s.StudioMicAudio, micId, (float)_s.StudioMicVolume, (VoiceEffect)Math.Clamp(_s.StudioVoiceEffect, 0, 2), CurrentAudioProcessing(),
+                cardAudio);
         }
 
         // ---- qualidade da gravação vertical (redes sociais): codificador, quadros, taxa ou qualidade constante próprios

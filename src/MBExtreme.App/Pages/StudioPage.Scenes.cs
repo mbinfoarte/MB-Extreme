@@ -359,13 +359,19 @@ public sealed partial class StudioPage
     {
         var scene = CurrentScene;
         var addable = StudioScenes.Addable(scene, _s);
-        var options = addable.Select(item => (StudioScenes.Title(item, _s), (Action)(() =>
+        // a imagem do jogo (tela, janela ou placa de captura) é o fundo da cena: abre a escolha direto na opção certa
+        var options = new List<(string, Action, bool)>
+        {
+            ("Placa de captura (console ou outro PC)...", () => OpenCaptureChooser(2), true),
+            ("Tela inteira...", () => OpenCaptureChooser(0), true),
+            ("Janela de um programa...", () => OpenCaptureChooser(1), true),
+            ("Nova câmera ou celular...", () => _selectTab?.Invoke(4), true),
+        };
+        options.AddRange(addable.Select(item => (StudioScenes.Title(item, _s), (Action)(() =>
         {
             scene.Items.Add(item);
             SceneChanged();
-        }), true)).ToList();
-        options.Add(("Nova câmera ou celular...", () => _selectTab?.Invoke(4), true));
-        if (addable.Count == 0) SetStatus("Todas as fontes já estão nesta cena. Para mais câmeras, use Gravação › Câmeras.");
+        }), true)));
         ShowMenu(anchor, options);
     }
 

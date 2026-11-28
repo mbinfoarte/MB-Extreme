@@ -161,6 +161,12 @@ public sealed class AppSettings
     /// <summary>Placa de captura usada como tela principal do estúdio (nome do dispositivo).</summary>
     public string StudioCaptureCard { get; set; } = "";
 
+    /// <summary>Levar o som da placa de captura para a live, junto com o som do PC e o microfone.</summary>
+    public bool StudioCardAudio { get; set; } = true;
+
+    /// <summary>Dispositivo de som da placa de captura (achado pelo nome da placa; o usuário pode trocar).</summary>
+    public string? StudioCardAudioId { get; set; }
+
     /// <summary>Modo pronto da live e da gravação: 0 Leve, 1 Equilibrado, 2 Qualidade, 3 Ultra.</summary>
     public int StudioLiveMode { get; set; } = 1;
 

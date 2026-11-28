@@ -137,7 +137,7 @@ public sealed partial class StudioPage
         var info = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         _captureButton.Style = (Style)FindResource("GhostButton");
         _captureButton.Padding = new Thickness(10, 3, 10, 3);
-        _captureButton.Click += (_, _) => ShowEditor("O que capturar", _capturePanel, RefreshCaptureButton, 560);
+        _captureButton.Click += (_, _) => ShowEditor("De onde vem a imagem do jogo", _capturePanel, RefreshCaptureButton, 600);
         DockPanel.SetDock(_captureButton, Dock.Right);
         info.Children.Add(_captureButton);
         _infoLine.Foreground = Brush("MutedBrush");
@@ -188,8 +188,8 @@ public sealed partial class StudioPage
             ? (_displayList.Count > 0 ? _displayList[Math.Clamp(_displayIndex, 0, _displayList.Count - 1)].Title : "Tela principal")
             : _windows.Selected >= 0 && _windows.Selected < _windowList.Count ? _windowList[_windows.Selected].Title : "escolha a janela";
         if (what.Length > 40) what = what[..40] + "…";
-        _captureButton.Content = "Captura: " + what;
-        _captureButton.ToolTip = "Trocar a tela ou a janela capturada";
+        _captureButton.Content = "Fonte do jogo: " + what + "  ·  trocar";
+        _captureButton.ToolTip = "Trocar de onde vem a imagem: tela inteira, janela de um programa ou placa de captura (console ou outro PC)";
     }
 
     /// <summary>Resolução, quadros, codificador e, com o estúdio ligado, a taxa e os quadros perdidos.</summary>

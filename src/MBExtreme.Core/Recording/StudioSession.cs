@@ -6,9 +6,13 @@ namespace MBExtreme.Core.Recording;
 
 public sealed record AudioConfig(
     bool CaptureSystem, string? OutputId, float SystemVolume,
-    bool CaptureMicrophone, string? MicrophoneId, float MicrophoneVolume, VoiceEffect Voice = VoiceEffect.Off, AudioProcessing? Processing = null)
+    bool CaptureMicrophone, string? MicrophoneId, float MicrophoneVolume, VoiceEffect Voice = VoiceEffect.Off, AudioProcessing? Processing = null,
+    string? CardAudioId = null, float CardVolume = 1f)
 {
-    public bool Any => CaptureSystem || CaptureMicrophone;
+    /// <summary>Som da placa de captura (jogo do console ou de outro PC): uma entrada a mais, junto com o som do PC e o microfone.</summary>
+    public bool CaptureCard => CardAudioId is { Length: > 0 };
+
+    public bool Any => CaptureSystem || CaptureMicrophone || CaptureCard;
 }
 
 /// <summary>Uma sessão do estúdio: um FFmpeg capturando e codificando uma vez, enviando para arquivo, transmissão e/ou replay, com o áudio mixado por aqui.</summary>
@@ -303,7 +307,7 @@ public sealed class StudioSession : IDisposable
             {
                 _mixer = new AudioMixer();
                 _capture = new AudioCapture(_mixer, audio.CaptureSystem, audio.OutputId, audio.SystemVolume,
-                    audio.CaptureMicrophone, audio.MicrophoneId, audio.MicrophoneVolume);
+                    audio.CaptureMicrophone, audio.MicrophoneId, audio.MicrophoneVolume, audio.CardAudioId, audio.CardVolume);
                 if (_capture.Microphone is { } micInput) micInput.Voice = audio.Voice;
                 SetProcessing(audio.Processing ?? AudioProcessing.Safe);
                 if (_capture.Warning is { } w) AddWarning(w);

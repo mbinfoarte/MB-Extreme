@@ -41,12 +41,15 @@ public sealed class AudioCapture : IDisposable
 
     public AudioInput? Microphone { get; private set; }
 
+    /// <summary>Som da placa de captura (o jogo do console ou do outro PC), separado do microfone.</summary>
+    public AudioInput? CardSound { get; private set; }
+
     public string? Warning { get; private set; }
 
     /// <param name="outputId">Saída cujo som será capturado (nulo = padrão do Windows).</param>
     /// <param name="microphoneId">Microfone (nulo = não captura).</param>
     public AudioCapture(AudioMixer mixer, bool captureSystem, string? outputId, float systemVolume,
-        bool captureMic, string? microphoneId, float micVolume)
+        bool captureMic, string? microphoneId, float micVolume, string? cardAudioId = null, float cardVolume = 1f)
     {
         using var enumerator = new MMDeviceEnumerator();
         if (captureSystem)
@@ -80,6 +83,21 @@ public sealed class AudioCapture : IDisposable
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)
             {
                 Warning = (Warning is null ? "" : Warning + " ") + "Não foi possível usar o microfone: " + ex.Message;
+            }
+        }
+
+        // a placa de captura aparece no Windows como um "microfone"; se for o mesmo aparelho escolhido no microfone, não entra duas vezes
+        if (cardAudioId is { Length: > 0 } && !(captureMic && cardAudioId == microphoneId))
+        {
+            try
+            {
+                var device = enumerator.GetDevice(cardAudioId);
+                _devices.Add(device);
+                CardSound = Attach(mixer, new WasapiCapture(device), "Som da placa de captura", cardVolume);
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)
+            {
+                Warning = (Warning is null ? "" : Warning + " ") + "Não foi possível usar o som da placa de captura: " + ex.Message;
             }
         }
     }

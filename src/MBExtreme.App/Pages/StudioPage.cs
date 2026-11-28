@@ -183,7 +183,7 @@ public sealed partial class StudioPage : ToolPageBase
         string ffmpeg = _ffmpegPath;
         _cardPanel.Children.Clear();
         _cardPanel.Children.Add(Muted("Procurando placas de captura...", 11.5));
-        _cardList = await Task.Run(() => FfmpegRecorder.ListCameras(ffmpeg));
+        _cardList = await Task.Run(() => CaptureDevices.Sort(FfmpegRecorder.ListCameras(ffmpeg)).Select(d => d.Name).ToList());   // placas primeiro
         if (CardName() is { } chosen && _cardList.Contains(chosen)) await Task.Run(() => FfmpegRecorder.EnsureCardMode(ffmpeg, chosen));
         BuildCardPanel();
     }
@@ -199,7 +199,7 @@ public sealed partial class StudioPage : ToolPageBase
         {
             int selected = Math.Max(0, _cardList.ToList().FindIndex(c => c.Equals(_s.StudioCaptureCard, StringComparison.OrdinalIgnoreCase)));
             if (CardName() is null) { _s.StudioCaptureCard = _cardList[0]; }
-            _cardPanel.Children.Add(Chips(_cardList, selected, i =>
+            _cardPanel.Children.Add(Chips(_cardList.Select(n => $"{n} ({new VideoDevice(n, CaptureDevices.Classify(n)).KindText})").ToList(), selected, i =>
             {
                 _s.StudioCaptureCard = _cardList[i];
                 _s.Save();
@@ -223,34 +223,44 @@ public sealed partial class StudioPage : ToolPageBase
     /// Som da placa: no Windows ela aparece como um "microfone". O MB acha qual é pelo nome da placa e leva esse som para a live
     /// junto com o som do PC e o seu microfone (antes só dava para usar no lugar do microfone).
     /// </summary>
-    private void BuildCardAudio()
+    private void BuildCardAudio() => BuildCardAudio(_cardPanel, CardName());
+
+    private void BuildCardAudio(Panel target, string? card)
     {
         var inputs = AudioDevices.Microphones();
-        if (CardName() is { } card && (_s.StudioCardAudioId is null || inputs.All(d => d.Id != _s.StudioCardAudioId))
+        if (card is not null && (_s.StudioCardAudioId is null || inputs.All(d => d.Id != _s.StudioCardAudioId))
             && CaptureCardAudio.Find(card, inputs) is { } found)
         {
             _s.StudioCardAudioId = found.Id;
             _s.Save();
         }
-        _cardPanel.Children.Add(new TextBlock { Text = "Som do jogo (vem pela placa)", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
+        target.Children.Add(new TextBlock { Text = "Som do jogo (vem pela placa)", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
         var names = new List<string> { "Sem o som da placa" };
         names.AddRange(inputs.Select(d => d.Name));
         int selected = !_s.StudioCardAudio ? 0 : Math.Max(0, inputs.ToList().FindIndex(d => d.Id == _s.StudioCardAudioId) + 1);
-        _cardPanel.Children.Add(Chips(names, selected, i =>
+        target.Children.Add(Chips(names, selected, i =>
         {
             _s.StudioCardAudio = i > 0;
             if (i > 0) _s.StudioCardAudioId = inputs[i - 1].Id;
             _s.Save();
         }));
-        _cardPanel.Children.Add(Muted(selected > 0
+        target.Children.Add(Muted(selected > 0
             ? "Entra na live junto com o som do PC e o seu microfone. Se o nome não for o da sua placa, escolha outro acima."
             : "Não achei o som da placa pelo nome. Escolha acima o dispositivo de som dela (às vezes aparece como \"Digital Audio Interface\").", 11));
     }
 
     /// <summary>A placa como origem: tamanho pelo modo lido (padrão Full HD).</summary>
-    private CaptureSource? CardSource()
+    private CaptureSource? CardSource() => CardName() is { } card ? CardSourceFor(card) : null;
+
+    /// <summary>Placa de captura da cena escolhida (fonte da cena em "Placa de captura"), ou null.</summary>
+    private string? SceneCardName() =>
+        SceneCaptureItem(CurrentScene) is { CaptureMode: 4, Card: { } c } && CameraOverlay.IsValidName(c) ? c : null;
+
+    /// <summary>A placa que a prévia e a live usam agora: a da cena ou, sem ela, a escolha de baixo da prévia.</summary>
+    private string? ActiveCard() => SceneCardName() ?? (_sourceTab == 2 && SceneGrabTarget() is null ? CardName() : null);
+
+    private static CaptureSource CardSourceFor(string card)
     {
-        if (CardName() is not { } card) return null;
         var size = CameraSource.CardModes.TryGetValue(card, out var m) ? new PixelRect(0, 0, m.Width, m.Height) : new PixelRect(0, 0, 1920, 1080);
         return new CaptureSource(SourceKind.CaptureCard, 0, size, "Placa de captura: " + card, card);
     }
@@ -704,6 +714,7 @@ public sealed partial class StudioPage : ToolPageBase
 
     private PixelRect CurrentArea()
     {
+        if (SceneCardName() is { } sceneCard) return CardSourceFor(sceneCard).Area;
         if (_sourceTab == 2) return CardSource()?.Area ?? new PixelRect(0, 0, 1920, 1080);
         if (_sourceTab == 0)
         {
@@ -760,6 +771,14 @@ public sealed partial class StudioPage : ToolPageBase
                 }
                 area = own.Area;
                 gdi = own.Gdi;
+            }
+            else if (SceneCardName() is { } sceneCard)
+            {
+                // a cena usa uma placa de captura: a prévia vem do próprio vídeo da placa (SyncScreenFeed)
+                _preview.Source = null;
+                _previewNote.Text = "Abrindo a placa de captura " + sceneCard + "...";
+                UpdateGhosts();
+                return;
             }
             else if (_sourceTab == 0)
             {
@@ -2245,6 +2264,7 @@ public sealed partial class StudioPage : ToolPageBase
         SetStatus("Iniciando...");
         try
         {
+            await ReleaseCardPreviewAsync(config);
             await _studio.StartAsync(_ffmpegPath, config);
             var parts = new List<string>();
             if (_outRecord) parts.Add("gravando");
@@ -2414,7 +2434,9 @@ public sealed partial class StudioPage : ToolPageBase
 
         // ---- áudio
         AudioConfig? audio = null;
-        string? cardAudio = _sourceTab == 2 && CardName() is not null && _s.StudioCardAudio ? _s.StudioCardAudioId : null;
+        // som da placa: quando a imagem vem de uma placa (a da cena ou a de baixo da prévia), em qualquer cena
+        bool usesCard = ActiveCard() is not null || _s.StudioScenes.Any(sc => SceneCaptureItem(sc) is { CaptureMode: 4, Card: not null });
+        string? cardAudio = usesCard && _s.StudioCardAudio ? _s.StudioCardAudioId : null;
         if (_s.StudioSystemAudio || _s.StudioMicAudio || cardAudio is not null)
         {
             string? outputId = _outputs.Selected > 0 && _outputs.Selected - 1 < _outList.Count ? _outList[_outputs.Selected - 1].Id : null;
@@ -2530,6 +2552,7 @@ public sealed partial class StudioPage : ToolPageBase
         bool applied = false;
         try
         {
+            await ReleaseCardPreviewAsync(config);
             await _studio.RestartAsync(config);
             SetStatus("Mudanças aplicadas. " + config.Source.Description, "OkBrush");
             applied = true;

@@ -362,7 +362,7 @@ public sealed partial class StudioPage
         // a imagem do jogo (tela, janela ou placa de captura) é o fundo da cena: abre a escolha direto na opção certa
         var options = new List<(string, Action, bool)>
         {
-            ("Placa de captura (console ou outro PC)...", () => OpenCaptureChooser(2), true),
+            ("Placa de captura (console ou outro PC)...", () => _ = AddCardToSceneAsync(), true),
             ("Tela inteira...", () => OpenCaptureChooser(0), true),
             ("Janela de um programa...", () => OpenCaptureChooser(1), true),
             ("Nova câmera ou celular...", () => _selectTab?.Invoke(4), true),
@@ -409,7 +409,7 @@ public sealed partial class StudioPage
                 ShowEditor("Pix na live", _tabPix, () => { BuildPix(); UpdateGhosts(); });
                 break;
             case StudioSceneItemKind.Capture:
-                ShowEditor("Tela ou janela desta cena", CaptureEditor(item), SceneChanged, 560);
+                ShowEditor(item.CaptureMode == 4 ? "Placa de captura desta cena" : "Tela, janela ou placa desta cena", CaptureEditor(item), () => { SceneChanged(); RefreshCaptureButton(); }, 620);
                 break;
             default:
                 _selectTab?.Invoke(5);

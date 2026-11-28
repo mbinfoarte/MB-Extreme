@@ -138,7 +138,28 @@ public sealed class FfmpegRecorder
     }
 
     /// <summary>Placa de captura como tela principal: pergunta os modos (uma vez) e guarda a resolução própria da placa (até 4K) com mais quadros em <see cref="CameraSource.CardModes"/>.</summary>
-    public static CameraMode? EnsureCardMode(string ffmpeg, string device, int maxHeight = 2160)
+    /// <summary>Todos os modos que a placa anuncia (lidos uma vez por placa).</summary>
+    public static IReadOnlyList<CameraMode> CardModes(string ffmpeg, string device)
+    {
+        EnsureCardMode(ffmpeg, device);
+        return KnownModes.TryGetValue(device, out var modes) ? modes : Array.Empty<CameraMode>();
+    }
+
+    /// <summary>
+    /// Modo da placa: o escolhido pelo usuário ("3840x2160@60") ou, sem escolha, o maior que a placa oferece (até 4K, sem limitar abaixo disso).
+    /// </summary>
+    public static CameraMode? EnsureCardMode(string ffmpeg, string device, string? wanted)
+    {
+        var best = EnsureCardMode(ffmpeg, device);
+        if (KnownModes.TryGetValue(device, out var modes) && CardModeChoice.Find(modes, wanted) is { } chosen)
+        {
+            CameraSource.CardModes[device] = chosen;
+            return chosen;
+        }
+        return best;
+    }
+
+    public static CameraMode? EnsureCardMode(string ffmpeg, string device, int maxHeight = 4320)
     {
         if (!CameraOverlay.IsValidName(device) || CameraSource.IsStream(device)) return null;
         if (!KnownModes.TryGetValue(device, out var modes))
@@ -164,7 +185,8 @@ public sealed class FfmpegRecorder
     }
 
     public static IReadOnlyList<string> ParseCameras(string text) =>
-        System.Text.RegularExpressions.Regex.Matches(text, "\"([^\"]+)\"\\s+\\(video\\)")
+        // "(video)" e também "(audio, video)" / "(video, audio)": algumas placas aparecem como um dispositivo só, com imagem e som
+        System.Text.RegularExpressions.Regex.Matches(text, "\"([^\"]+)\"\\s+\\((?:audio,\\s*)?video(?:,\\s*audio)?\\)")
             .Select(m => m.Groups[1].Value)
             .Where(CameraOverlay.IsValidName)
             .Distinct()

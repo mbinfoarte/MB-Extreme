@@ -16,7 +16,7 @@ public sealed record CameraMode(int Width, int Height, double MaxFps, string? Co
     public string[] InputArgs() => InputArgs(RequestFps);
 
     /// <summary>Placa de captura como tela principal: até 60 quadros (jogo do outro PC).</summary>
-    public int CardFps => (int)Math.Clamp(Math.Floor(MaxFps + 0.01), 5, 60);
+    public int CardFps => (int)Math.Clamp(Math.Floor(MaxFps + 0.01), 5, 240);
 
     public string CardTitle => $"{Width}×{Height} · {CardFps} fps";
 
@@ -78,10 +78,28 @@ public static class CameraModes
     /// Melhor modo de uma placa de captura usada como tela principal: o maior tamanho até <paramref name="maxHeight"/>, depois o maior
     /// número de quadros (até 60), imagem crua antes de MJPEG.
     /// </summary>
-    public static CameraMode? PickCard(IReadOnlyList<CameraMode> modes, int maxHeight = 1080) =>
-        modes.Where(m => m.Height <= Math.Clamp(maxHeight, 480, 2160))
+    public static CameraMode? PickCard(IReadOnlyList<CameraMode> modes, int maxHeight = 4320) =>
+        modes.Where(m => m.Height <= Math.Clamp(maxHeight, 480, 4320))
              .OrderByDescending(m => m.Height)
              .ThenByDescending(m => Math.Min(m.MaxFps, 60.5))
              .ThenBy(m => m.Codec is null ? 0 : m.IsMjpeg ? 1 : 2)
              .FirstOrDefault();
+}
+
+/// <summary>As resoluções da placa para o usuário escolher: uma linha por tamanho e quadros, da maior para a menor, sem limite (até o que a placa entrega).</summary>
+public static class CardModeChoice
+{
+    public static string Key(CameraMode m) => $"{m.Width}x{m.Height}@{m.CardFps}";
+
+    public static string Label(CameraMode m) => $"{m.Width}×{m.Height} · {m.CardFps} fps" + (m.Height >= 2160 ? " (4K)" : m.Height >= 1440 ? " (2K)" : m.Height >= 1080 ? " (Full HD)" : "");
+
+    /// <summary>Um modo por tamanho e quadros (o melhor formato de cada), da maior imagem para a menor.</summary>
+    public static IReadOnlyList<CameraMode> Options(IReadOnlyList<CameraMode> modes) =>
+        modes.GroupBy(Key)
+             .Select(g => g.OrderBy(m => m.Codec is null ? 0 : m.IsMjpeg ? 1 : 2).First())
+             .OrderByDescending(m => m.Height).ThenByDescending(m => m.Width).ThenByDescending(m => m.CardFps)
+             .ToList();
+
+    public static CameraMode? Find(IReadOnlyList<CameraMode> modes, string? key) =>
+        string.IsNullOrWhiteSpace(key) ? null : Options(modes).FirstOrDefault(m => Key(m) == key);
 }

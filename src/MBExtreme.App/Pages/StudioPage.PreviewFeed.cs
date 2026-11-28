@@ -38,10 +38,10 @@ public sealed partial class StudioPage
             args = ScreenPreview.RawArgs(target.Output, target.Crop, CurrentFilter().ToChain(), size.W, size.H, fps);
             signature = string.Join(" ", args);
         }
-        else if (allowed && _sourceTab == 2 && SceneGrabTarget() is null && CardName() is { } card)
+        else if (allowed && ActiveCard() is { } card)
         {
-            // placa de captura como tela principal: a prévia vem do vídeo da própria placa
-            var area = CardSource()!.Area;
+            // placa de captura (da cena ou a de baixo da prévia): a prévia vem do vídeo da própria placa
+            var area = CardSourceFor(card).Area;
             double shown = Math.Max(_preview.ActualWidth, 320) * VisualTreeHelper.GetDpi(_preview).DpiScaleX;
             size = ScreenPreview.Size(live ? Math.Min(shown, 1280) : shown, area.Width, area.Height);
             args = live ? null : ScreenPreview.CardArgs(card, CurrentFilter().ToChain(), size.W, size.H);   // no ar, a placa está com a gravação
@@ -114,6 +114,7 @@ public sealed partial class StudioPage
     /// <summary>Janela capturada pelo conteúdo (modo GDI na gravação): a prévia vem dela pelo Windows.Graphics.Capture.</summary>
     private (IntPtr Handle, PixelRect Area)? WindowFeedTarget()
     {
+        if (SceneCardName() is not null) return null;
         if (SceneGrabTarget() is { } own)
             return own.Problem is null && own.Gdi is { } handle && handle != IntPtr.Zero ? (handle, own.Area) : null;
         if (_sourceTab == 1 && _windowMode == 1 && _windows.Selected >= 0 && _windows.Selected < _windowList.Count)
@@ -128,6 +129,7 @@ public sealed partial class StudioPage
     private (int Output, PixelRect? Crop)? ScreenFeedTarget()
     {
         PixelRect area;
+        if (SceneCardName() is not null) return null;   // a cena usa placa de captura
         if (SceneGrabTarget() is { } own)
         {
             if (own.Problem is not null || own.Gdi is not null) return null;

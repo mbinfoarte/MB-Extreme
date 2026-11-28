@@ -38,6 +38,7 @@ public sealed partial class StudioPage
         SetStatus("Começando o ensaio...");
         try
         {
+            await ReleaseCardPreviewAsync(config);
             await _studio.StartAsync(_ffmpegPath, config);
             SetStatus($"Ensaio no ar só para você: é assim que a live vai sair ({config.Encoder.Title}). Nada está sendo transmitido nem gravado. " +
                       "Troque de cena e teste a transição à vontade; quando estiver bom, clique em \"Entrar no ar\".", "OkBrush");
@@ -79,6 +80,7 @@ public sealed partial class StudioPage
         SetStatus("Entrando no ar...");
         try
         {
+            await ReleaseCardPreviewAsync(config);
             await _studio.RestartAsync(config);
             var parts = new List<string>();
             if (config.Record) parts.Add("gravando");

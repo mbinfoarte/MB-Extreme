@@ -726,8 +726,17 @@ public sealed class StudioSceneItem
 
     public bool Locked { get; set; }
 
-    /// <summary>Só para a captura: 0 = a escolha de baixo da prévia, 1 = uma tela, 2 = uma janela (recorte da tela, bom para jogos), 3 = uma janela pelo conteúdo (GDI).</summary>
+    /// <summary>
+    /// Só para a captura: 0 = a escolha de baixo da prévia, 1 = uma tela, 2 = uma janela (recorte da tela, bom para jogos), 3 = uma janela pelo
+    /// conteúdo (GDI), 4 = placa de captura (console ou outro PC pelo HDMI).
+    /// </summary>
     public int CaptureMode { get; set; }
+
+    /// <summary>Placa de captura da cena (CaptureMode 4): o nome do dispositivo de vídeo no Windows.</summary>
+    public string? Card { get; set; }
+
+    /// <summary>Resolução e quadros escolhidos para a placa ("3840x2160@60"); vazio = o maior que a placa oferece.</summary>
+    public string? CardMode { get; set; }
 
     /// <summary>Tela escolhida (CaptureMode 1).</summary>
     public int Display { get; set; }

@@ -99,12 +99,18 @@ public sealed partial class StudioPage
         void Rebuild()
         {
             panel.Children.Clear();
-            panel.Children.Add(Muted("Cada cena pode mostrar uma tela ou uma janela diferente. As outras fontes (câmeras, Pix, camadas) ficam por cima.", 11.5));
-            panel.Children.Add(Field("Mostrar", Chips(new[] { "A escolha de baixo da prévia", "Uma tela", "Uma janela (jogos)", "Uma janela (conteúdo)" }, Math.Clamp(item.CaptureMode, 0, 3), i =>
+            panel.Children.Add(Muted("Cada cena pode mostrar uma tela, uma janela ou a placa de captura. As outras fontes (câmeras, Pix, camadas) ficam por cima.", 11.5));
+            panel.Children.Add(Field("Mostrar", Chips(new[] { "A escolha de baixo da prévia", "Uma tela", "Uma janela (jogos)", "Uma janela (conteúdo)", "Placa de captura" }, Math.Clamp(item.CaptureMode, 0, 4), i =>
             {
                 item.CaptureMode = i;
                 Rebuild();
             }), 90));
+
+            if (item.CaptureMode == 4)
+            {
+                CardSceneEditor(item, panel, Rebuild);
+                return;
+            }
 
             if (item.CaptureMode == 1)
             {

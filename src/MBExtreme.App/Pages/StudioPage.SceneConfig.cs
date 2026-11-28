@@ -46,6 +46,9 @@ public sealed partial class StudioPage
                 var source = CaptureRules.ForWindow(window, displays, gdi: item!.CaptureMode == 3);
                 if (source is null) problem = $"A janela de \"{item.WindowProcess}\"{where} está fora da área visível das telas.";
                 return source;
+            case 4:
+                if (item!.Card is not { } card || !CameraOverlay.IsValidName(card)) { problem = $"Escolha a placa de captura{where}: clique na fonte da cena › Propriedades."; return null; }
+                return CardSourceFor(card);
             default:
                 return fallback;
         }
@@ -100,7 +103,7 @@ public sealed partial class StudioPage
     private (PixelRect Area, IntPtr? Gdi, string? Problem)? SceneGrabTarget()
     {
         var item = SceneCaptureItem(CurrentScene);
-        if (item is null || item.CaptureMode == 0) return null;
+        if (item is null || item.CaptureMode is 0 or 4) return null;   // 4 = placa de captura: a prévia vem do vídeo dela
         if (item.CaptureMode == 1)
         {
             var displays = _displayList;

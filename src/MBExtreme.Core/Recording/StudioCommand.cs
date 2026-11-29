@@ -204,6 +204,10 @@ public static class StudioCommand
         {
             args.AddRange(CameraSource.CardInputArgs(src.WindowTitle!));
         }
+        else if (src.Kind == SourceKind.NetworkLink)
+        {
+            args.AddRange(MbLink.InputArgs(src.WindowTitle!));
+        }
         else if (gdi)
         {
             args.AddRange(new[] { "-f", "gdigrab", "-framerate", fps.ToString(), "-draw_mouse", "1", "-i", "title=" + src.WindowTitle });
@@ -264,6 +268,45 @@ public static class StudioCommand
         return (filter, complex);
     }
 
+    /// <summary>
+    /// Som: o mixado aqui (entrada 1) e, se a imagem vem de outro PC pelo MB Link, o som que chega junto com ela, misturados.
+    /// </summary>
+    private static void AddAudio(List<string> args, StudioRequest r, bool audio)
+    {
+        string codec = "-c:a";
+        var enc = new[] { codec, "aac", "-b:a", Math.Clamp(r.AudioKbps, 64, 320) + "k", "-ar", "48000", "-ac", "2" };
+        int link = LinkInputIndex(args);
+        if (link < 0)
+        {
+            if (audio) { args.AddRange(new[] { "-map", "1:a" }); args.AddRange(enc); args.AddRange(new[] { "-af", "aresample=async=1:first_pts=0" }); }
+            return;
+        }
+        if (audio)
+        {
+            args.AddRange(new[] { "-filter_complex",
+                $"[1:a]aresample=async=1:first_pts=0[mbxa1];[{link}:a]aresample=async=1:first_pts=0[mbxa2];[mbxa1][mbxa2]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[mbxaout]" });
+            args.AddRange(new[] { "-map", "[mbxaout]" });
+        }
+        else
+        {
+            args.AddRange(new[] { "-map", $"{link}:a?", "-af", "aresample=async=1:first_pts=0" });
+        }
+        args.AddRange(enc);
+    }
+
+    /// <summary>Posição (entre as entradas) do outro PC pelo MB Link, ou -1.</summary>
+    public static int LinkInputIndex(IReadOnlyList<string> args)
+    {
+        int index = 0;
+        for (int i = 0; i < args.Count - 1; i++)
+        {
+            if (args[i] != "-i") continue;
+            if (MbLink.IsLinkInput(args[i + 1])) return index;
+            index++;
+        }
+        return -1;
+    }
+
     private static void AddAudioInput(List<string> args, StudioRequest r) => args.AddRange(new[]
     {
         "-f", "s16le", "-ar", "48000", "-ac", "2", "-thread_queue_size", "4096",
@@ -274,37 +317,37 @@ public static class StudioCommand
     private static void AddEncodingAndOutputs(List<string> args, StudioRequest r, int fps, bool audio, string videoMap)
     {
         // ---- codificação
-        double maxFactor = r.Stream is null ? 1.5 : 1.0;
+        double maxFactor = r.IsLive ? 1.0 : 1.5;
         string bitrate, maxrate, bufsize;
         if (r.VideoKbps > 0)
         {
             int kbps = Math.Max(1000, r.Stream is null ? r.VideoKbps : Math.Min(r.VideoKbps, r.StreamMaxMbps * 1000));
             bitrate = kbps + "k";
             maxrate = (int)Math.Ceiling(kbps * maxFactor) + "k";
-            bufsize = (r.Stream is null ? kbps * 2 : kbps) + "k";   // ao vivo, o reservatório é de 1 s: menos rajadas de envio, menos travadas na internet
+            bufsize = (r.IsLive ? kbps : kbps * 2) + "k";   // ao vivo, o reservatório é de 1 s: menos rajadas de envio, menos travadas na internet
         }
         else
         {
-            int rate = Math.Max(2, r.Stream is null ? r.BitrateMbps : Math.Min(r.BitrateMbps, r.StreamMaxMbps));
+            int rate = Math.Max(2, r.Stream is null ? r.BitrateMbps : Math.Min(r.BitrateMbps, r.StreamMaxMbps));   // o MB Link vai pela rede da casa: sem o teto das plataformas
             bitrate = rate + "M";
             maxrate = (int)Math.Ceiling(rate * maxFactor) + "M";
-            bufsize = (r.Stream is null ? rate * 2 : rate) + "M";
+            bufsize = (r.IsLive ? rate : rate * 2) + "M";
         }
 
         args.AddRange(new[] { "-map", videoMap, "-c:v", r.Encoder.FfmpegName });
         args.AddRange(QualityArgs(r.Encoder, r.Quality));
-        bool constantQuality = r.QualityLevel > 0 && r.Stream is null;
+        bool constantQuality = r.QualityLevel > 0 && !r.IsLive;
         if (constantQuality)
             args.AddRange(ConstantQualityArgs(r.Encoder, r.QualityLevel));   // só gravando: a imagem manda, o tamanho do arquivo varia
         else
             args.AddRange(new[] { "-b:v", bitrate, "-maxrate", maxrate, "-bufsize", bufsize });
         if (r.EncoderTuning)
-            args.AddRange(r.Stream is not null ? LiveTuning(r.Encoder) : RecordTuning(r.Encoder, constantQuality));
-        if (r.Stream is null && r.TenBit && r.EncoderTuning) args.AddRange(TenBitArgs(r.Encoder));
+            args.AddRange(r.IsLive ? LiveTuning(r.Encoder) : RecordTuning(r.Encoder, constantQuality));
+        if (!r.IsLive && r.TenBit && r.EncoderTuning) args.AddRange(TenBitArgs(r.Encoder));
         if (r.Vertical is not null) args.AddRange(SocialArgs(r.Encoder));
         args.AddRange(new[] { "-g", (fps * 2).ToString(), "-flags", "+global_header" });
-        if (r.Stream is not null) args.AddRange(LiveKeyframes);
-        if (audio) args.AddRange(new[] { "-map", "1:a", "-c:a", "aac", "-b:a", Math.Clamp(r.AudioKbps, 64, 320) + "k", "-ar", "48000", "-ac", "2", "-af", "aresample=async=1:first_pts=0" });
+        if (r.IsLive) args.AddRange(LiveKeyframes);
+        AddAudio(args, r, audio);
 
         // ---- saídas
         var outputs = new List<string>();
@@ -318,6 +361,8 @@ public static class StudioCommand
         if (r.Stream is not null)
             foreach (var extra in r.ExtraStreams)
                 outputs.Add("[f=flv:flvflags=no_duration_filesize:onfail=ignore]" + extra.FullUrl);   // várias plataformas: cai uma, as outras seguem
+        if (r.LinkOutput is { } link && MbLink.IsLinkOutput(link))
+            outputs.Add("[f=mpegts:mpegts_flags=+resend_headers:onfail=ignore]" + link);   // MB Link: para o PC da live, pela rede da casa
         if (r.ReplayFolder is { } folder)
         {
             outputs.Add($"[f=segment:segment_time={SegmentSeconds}:segment_wrap={ReplaySegmentCount(r.ReplaySeconds)}:reset_timestamps=1:segment_format=matroska:onfail=ignore]{folder}/seg%03d.mkv");
@@ -387,11 +432,12 @@ public static class StudioCommand
     {
         SourceKind.WindowGdi => "gdi:" + c.WindowTitle,
         SourceKind.CaptureCard => "card:" + c.WindowTitle,
+        SourceKind.NetworkLink => "link:" + c.WindowTitle,
         _ => "tela:" + c.DisplayIndex,
     };
 
     /// <summary>Quadros que chegam na memória (janela pelo GDI ou placa de captura), e não na placa de vídeo como na captura da tela.</summary>
-    public static bool SoftFrames(CaptureSource c) => c.Kind is SourceKind.WindowGdi or SourceKind.CaptureCard;
+    public static bool SoftFrames(CaptureSource c) => c.Kind is SourceKind.WindowGdi or SourceKind.CaptureCard or SourceKind.NetworkLink;
 
     private static string Fan(IReadOnlyList<string> labels) => labels.Count == 1 ? labels[0] : $",split={labels.Count}{string.Concat(labels)}";
 
@@ -421,6 +467,8 @@ public static class StudioCommand
             var first = r.SceneCaptures[Array.IndexOf(captureGroup, g)];
             if (first.Kind == SourceKind.CaptureCard)
                 args.AddRange(CameraSource.CardInputArgs(first.WindowTitle!));
+            else if (first.Kind == SourceKind.NetworkLink)
+                args.AddRange(MbLink.InputArgs(first.WindowTitle!));
             else if (first.Kind == SourceKind.WindowGdi)
                 args.AddRange(new[] { "-f", "gdigrab", "-framerate", fps.ToString(), "-draw_mouse", "1", "-i", "title=" + first.WindowTitle });
             else

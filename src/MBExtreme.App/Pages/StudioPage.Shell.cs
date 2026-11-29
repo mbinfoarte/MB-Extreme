@@ -183,7 +183,8 @@ public sealed partial class StudioPage
 
     private void RefreshCaptureButton()
     {
-        string what = SceneCardName() is { } sceneCard ? "Placa · " + sceneCard + " (desta cena)"
+        string what = SceneLinkSource() is { } sceneLink ? sceneLink.Description + " (desta cena)"
+            : SceneCardName() is { } sceneCard ? "Placa · " + sceneCard + " (desta cena)"
             : _sourceTab == 2 ? (CardName() is { } card ? "Placa · " + card : "escolha a placa")
             : _sourceTab == 0
             ? (_displayList.Count > 0 ? _displayList[Math.Clamp(_displayIndex, 0, _displayList.Count - 1)].Title : "Tela principal")

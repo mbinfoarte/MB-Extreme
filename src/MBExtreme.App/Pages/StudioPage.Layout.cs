@@ -336,6 +336,7 @@ public sealed partial class StudioPage
         chat.Children.Add(Muted("O canal ou a live do chat ficam em Live › Conexão e qualidade.", 11));
         cards.Children.Add(SummaryCard("Chat ao vivo", _s.StudioChatAuto, "Mostra o chat e destaca as perguntas para você responder.", chat, "Configurar", BuildExtras));
 
+        cards.Children.Add(SummaryCard("Enviar para outro PC (MB Link)", _linkHost is not null, "Live com 2 PCs: este PC só captura e manda pela rede; o outro monta as cenas e transmite.", "Configurar", OpenLinkSender));
         cards.Children.Add(SummaryCard("Legendas ao vivo", _s.StudioCaptionOn, "Escreve na tela o que você fala, em tempo real.", "Configurar", () => _selectTab?.Invoke(1)));
         cards.Children.Add(SummaryCard("Clipes automáticos", _s.StudioAutoClip, "Salva sozinho os melhores lances pelo som da partida.", "Configurar", () => _selectTab?.Invoke(9)));
         cards.Children.Add(SummaryCard("Vídeos curtos (Shorts)", null, "Corta trechos de um vídeo longo em vídeos verticais.", "Abrir", () => MainWindow.Current?.Go("shorts")));

@@ -161,6 +161,13 @@ public sealed class AppSettings
     /// <summary>Placa de captura usada como tela principal do estúdio (nome do dispositivo).</summary>
     public string StudioCaptureCard { get; set; } = "";
 
+    /// <summary>MB Link no PC do jogo: código de pareamento (fica o mesmo, para o PC da live reconectar sozinho), qualidade na rede e o último PC da live.</summary>
+    public string? StudioLinkCode { get; set; }
+
+    public int StudioLinkMbps { get; set; } = 40;
+
+    public string? StudioLinkReceiver { get; set; }
+
     /// <summary>Levar o som da placa de captura para a live, junto com o som do PC e o microfone.</summary>
     public bool StudioCardAudio { get; set; } = true;
 
@@ -731,6 +738,17 @@ public sealed class StudioSceneItem
     /// conteúdo (GDI), 4 = placa de captura (console ou outro PC pelo HDMI).
     /// </summary>
     public int CaptureMode { get; set; }
+
+    /// <summary>PC do jogo pela rede (CaptureMode 5, MB Link): nome, endereço, código e o tamanho da imagem que ele manda.</summary>
+    public string? LinkHost { get; set; }
+
+    public string? LinkIp { get; set; }
+
+    public string? LinkCode { get; set; }
+
+    public int LinkWidth { get; set; } = 1920;
+
+    public int LinkHeight { get; set; } = 1080;
 
     /// <summary>Placa de captura da cena (CaptureMode 4): o nome do dispositivo de vídeo no Windows.</summary>
     public string? Card { get; set; }

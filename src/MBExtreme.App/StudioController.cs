@@ -53,7 +53,8 @@ internal sealed record StudioConfig(
     bool Rehearsal = false,
     bool LiveOverlay = false,
     IReadOnlyList<StreamTarget>? ExtraStreams = null,
-    bool TenBit = false)
+    bool TenBit = false,
+    string? LinkOutput = null)
 {
     /// <summary>Várias cenas montadas juntas: trocar de cena não reinicia a captura.</summary>
     public bool LiveScenes => Scenes is { Count: > 1 } && Vertical is null && VerticalCopy is null;
@@ -202,6 +203,7 @@ internal sealed class StudioController
             AudioKbps = audioKbps,
             Quality = config.Quality,
             TenBit = config.TenBit,
+            LinkOutput = config.LinkOutput,
             Cameras = config.Cameras ?? Array.Empty<CameraOverlay>(),
             Pix = config.Pix,
             Filter = config.Filter,

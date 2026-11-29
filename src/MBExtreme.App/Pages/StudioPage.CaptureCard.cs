@@ -150,7 +150,9 @@ public sealed partial class StudioPage
     /// <summary>A placa de captura só abre em um programa por vez: a prévia solta a placa antes da live ou do ensaio abrir.</summary>
     private async Task ReleaseCardPreviewAsync(StudioConfig config)
     {
-        bool card = config.Source.Kind == SourceKind.CaptureCard || (config.SceneCaptures?.Any(c => c.Kind == SourceKind.CaptureCard) ?? false);
+        static bool Exclusive(CaptureSource c) => c.Kind is SourceKind.CaptureCard or SourceKind.NetworkLink;   // a placa e a porta do MB Link abrem num programa só
+        await EnsureLinkPairedAsync();
+        bool card = Exclusive(config.Source) || (config.SceneCaptures?.Any(Exclusive) ?? false);
         if (!card || _screenFeed is null) return;
         StopScreenFeed();
         await Task.Delay(500);   // o Windows leva um instante para liberar o dispositivo

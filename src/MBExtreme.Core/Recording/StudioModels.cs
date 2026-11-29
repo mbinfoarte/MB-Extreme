@@ -13,6 +13,9 @@ public enum SourceKind
 
     /// <summary>Placa de captura (HDMI de outro PC ou console) como tela principal. O nome do dispositivo fica em WindowTitle.</summary>
     CaptureCard,
+
+    /// <summary>Outro PC pela rede (MB Link): imagem e som do PC do jogo. O endereço de entrada (montado pelo programa) fica em WindowTitle.</summary>
+    NetworkLink,
 }
 
 public sealed record PixelRect(int X, int Y, int Width, int Height)
@@ -127,6 +130,12 @@ public sealed record StudioRequest
 
     public StreamTarget? Stream { get; init; }
 
+    /// <summary>MB Link no PC do jogo: manda a imagem e o som para o PC da live (udp://ip:porta, montado pelo programa).</summary>
+    public string? LinkOutput { get; init; }
+
+    /// <summary>Ao vivo (live ou MB Link): taxa constante, reservatório de 1 s e quadro-chave a cada 2 s.</summary>
+    public bool IsLive => Stream is not null || LinkOutput is not null;
+
     /// <summary>Outras plataformas ao mesmo tempo (o mesmo vídeo codificado uma vez só, enviado para cada uma).</summary>
     public IReadOnlyList<StreamTarget> ExtraStreams { get; init; } = Array.Empty<StreamTarget>();
 
@@ -232,7 +241,7 @@ public sealed record StudioRequest
     /// <summary>Ensaio: monta tudo (cenas, câmeras, sobreposições, codificador) e mostra a imagem final, sem gravar nem transmitir.</summary>
     public bool Rehearsal { get; init; }
 
-    public bool AnyOutput => RecordFile is not null || Stream is not null || ReplayFolder is not null || Rehearsal;
+    public bool AnyOutput => RecordFile is not null || Stream is not null || ReplayFolder is not null || LinkOutput is not null || Rehearsal;
 
     /// <summary>
     /// Cenas montadas ao mesmo tempo (troca sem reiniciar). Cada cena aponta para uma captura de <see cref="SceneCaptures"/>,

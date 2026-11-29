@@ -61,6 +61,16 @@ public static class ScreenPreview
     }
 
     /// <summary>Prévia da placa de captura (tela principal): o mesmo vídeo cru que a gravação usa, reduzido para o tamanho da prévia.</summary>
+    /// <summary>Prévia do PC do jogo pela rede (MB Link): o vídeo que chega, pequeno, em BGRA.</summary>
+    public static IReadOnlyList<string> LinkArgs(string url, string? chain, int width, int height)
+    {
+        var args = new List<string> { "-hide_banner", "-loglevel", "error", "-nostats" };
+        args.AddRange(MbLink.InputArgs(url));
+        string filters = $"scale={width}:{height}:flags=bilinear," + (string.IsNullOrEmpty(chain) ? "" : chain + ",") + "format=bgra";
+        args.AddRange(new[] { "-an", "-vf", filters, "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1" });
+        return args;
+    }
+
     public static IReadOnlyList<string> CardArgs(string device, string? chain, int width, int height)
     {
         var args = new List<string> { "-hide_banner", "-loglevel", "error", "-nostats", "-fflags", "nobuffer", "-flags", "low_delay" };

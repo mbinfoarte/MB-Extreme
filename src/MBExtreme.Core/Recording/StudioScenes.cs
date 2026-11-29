@@ -97,6 +97,7 @@ public static class StudioScenes
                 {
                     1 => $"Tela {item.Display + 1}",
                     2 or 3 => "Janela: " + (string.IsNullOrWhiteSpace(item.WindowTitle) ? item.WindowProcess : item.WindowTitle),
+                    5 => "PC na rede · " + (string.IsNullOrWhiteSpace(item.LinkHost) ? "conecte o PC do jogo" : item.LinkHost),
                     4 => "Placa de captura · " + (string.IsNullOrWhiteSpace(item.Card) ? "escolha a placa" : item.Card),
                     _ => "Tela ou janela (a de baixo da prévia)",
                 };

@@ -715,6 +715,7 @@ public sealed partial class StudioPage : ToolPageBase
     private PixelRect CurrentArea()
     {
         if (SceneCardName() is { } sceneCard) return CardSourceFor(sceneCard).Area;
+        if (SceneLinkSource() is { } sceneLink) return sceneLink.Area;
         if (_sourceTab == 2) return CardSource()?.Area ?? new PixelRect(0, 0, 1920, 1080);
         if (_sourceTab == 0)
         {
@@ -771,6 +772,14 @@ public sealed partial class StudioPage : ToolPageBase
                 }
                 area = own.Area;
                 gdi = own.Gdi;
+            }
+            else if (SceneLinkSource() is { } sceneLink)
+            {
+                // a cena usa o PC do jogo pela rede: a prévia vem do vídeo que chega (SyncScreenFeed)
+                _preview.Source = null;
+                _previewNote.Text = "Esperando a imagem de " + sceneLink.Description.Replace("PC na rede: ", "") + "...";
+                UpdateGhosts();
+                return;
             }
             else if (SceneCardName() is { } sceneCard)
             {
@@ -1771,6 +1780,11 @@ public sealed partial class StudioPage : ToolPageBase
         _tabStream.Children.Add(Muted("Marque uma ou mais: duas marcadas = a live vai para as duas ao mesmo tempo (o vídeo é codificado uma vez só).", 11));
         _tabStream.Children.Add(KeyBlocks());
         _tabStream.Children.Add(ModeCards(live: true));
+        // live com 2 PCs: atalho visível aqui na Live (o mesmo de Overlays › Chat e extras)
+        var linkRow = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        linkRow.Children.Add(SmallButton(_linkHost is null ? "Live com 2 PCs: enviar este PC para outro (MB Link)" : "MB Link ligado: ver o envio", (_, _) => OpenLinkSender()));
+        linkRow.Children.Add(new TextBlock { Text = "  No PC da live: Cenas › + Adicionar fonte › PC na rede.", FontSize = 11.5, Foreground = Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center });
+        _tabStream.Children.Add(linkRow);
         int keepStream = _tabStream.Children.Count;
 
         _tabStream.Children.Add(BuildVerticalLiveCard());
@@ -2233,7 +2247,7 @@ public sealed partial class StudioPage : ToolPageBase
             SetStatus("O motor de vídeo ainda está sendo preparado ou a placa ainda está sendo testada. Aguarde alguns segundos.", "WarnBrush");
             return;
         }
-        if (!_outRecord && !_outStream && !_outReplay)
+        if (!_outRecord && !_outStream && !_outReplay && _linkReceiver is null)
         {
             SetStatus("Marque pelo menos uma opção: gravar, transmitir ou replay.", "WarnBrush");
             return;
@@ -2310,7 +2324,7 @@ public sealed partial class StudioPage : ToolPageBase
     private (StudioConfig? Config, string? Error) BuildConfig(bool write)
     {
         if (_ffmpegPath is null || _encoders.Count == 0) return (null, "O motor de vídeo ainda está sendo preparado ou a placa ainda está sendo testada. Aguarde alguns segundos.");
-        if (!_outRecord && !_outStream && !_outReplay && !_rehearsing) return (null, "Marque pelo menos uma opção: gravar, transmitir ou replay.");
+        if (!_outRecord && !_outStream && !_outReplay && !_rehearsing && _linkReceiver is null) return (null, "Marque pelo menos uma opção: gravar, transmitir ou replay.");
 
         // ---- origem
         CaptureSource? source;
@@ -2470,6 +2484,8 @@ public sealed partial class StudioPage : ToolPageBase
             vEncoder, _s.StudioVRecMbps, _s.StudioVRecQuality, vEffort, _s.StudioVRecFps, mainQuality,
             _s.StudioVRecPostMp4 && (vertical is not null || verticalCopy is not null), LiveOverlay: overlayLogo,
             ExtraStreams: target is null ? null : ExtraTargets(),
+            // MB Link ligado neste PC (o do jogo): manda a imagem e o som para o PC da live pareado
+            LinkOutput: _linkReceiver is { } receiver && !_rehearsing ? MbLink.OutputUrl(receiver) : null,
             // modo Ultra da gravação com H.265 ou AV1: 10 bits (sem faixas no céu e nas sombras); se a placa recusar, sai em 8 bits
             TenBit: target is null && _s.StudioRecordMode == (int)StudioMode.Ultra && mainEncoder.Codec != VideoCodec.H264 && mainEncoder.Kind != EncoderKind.Software);
         // ensaio: tudo igual à live, mas sem gravar, transmitir, replay nem a cópia vertical

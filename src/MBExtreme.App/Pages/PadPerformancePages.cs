@@ -294,7 +294,9 @@ internal sealed class PadAnalyzerPage : UserControl
         buttons.Children.Add(ports);
         if (PadOverclock.IsSupported(pad.Vendor, pad.Product))
         {
-            var oc = PadUi.Button("Overclock 1000 Hz");
+            // o "Aplicar Controle competitivo" não muda a taxa: o 1000 Hz tem botão próprio e fica em destaque quando o cabo mede 250 Hz
+            bool slow = usb is { } u && u.RateHz < 400;
+            var oc = PadUi.Button(slow ? "Ativar 1000 Hz (overclock)" : "Overclock 1000 Hz", primary: slow);
             oc.Click += (_, _) => MainWindow.Current?.Go("pad-overclock");
             buttons.Children.Add(oc);
         }
@@ -605,8 +607,9 @@ internal sealed class PadCompetitivePage : UserControl
 }
 
 /// <summary>
-/// Aba "Overclock 1000 Hz": só DualSense (PS5) e DualShock 4 (PS4) no cabo, já configurado em 1000 Hz. O driver hidusbf é baixado do
-/// repositório oficial do autor; a taxa é escolhida na janela dele (o programa mostra a linha do controle) e confirmada medindo.
+/// Aba "Overclock 1000 Hz": só DualSense (PS5) e DualShock 4 (PS4) no cabo. O driver hidusbf é baixado do repositório oficial do autor;
+/// a taxa é escolhida na janela dele (o autor não documenta outro jeito). O programa confere cada passo (driver instalado e rodando, filtro
+/// no controle, Integridade de memória), reinicia o controle e mede.
 /// </summary>
 internal sealed class PadOverclockPage : UserControl
 {
@@ -618,15 +621,23 @@ internal sealed class PadOverclockPage : UserControl
     public PadOverclockPage()
     {
         var root = PadUi.Root("Overclock 1000 Hz",
-            "Só para o DualSense (PS5) e o DualShock 4 (PS4), no cabo USB: de 250 Hz (um comando a cada 4 ms) para 1000 Hz (a cada 1 ms). Já vem configurado em 1000 Hz para esses dois controles. No Bluetooth nada muda.", out var scroll);
+            "Só para o DualSense (PS5) e o DualShock 4 (PS4), no cabo USB: de 250 Hz (um comando a cada 4 ms) para 1000 Hz (a cada 1 ms). A taxa muda pelo driver gratuito hidusbf: o programa instala, mostra cada clique na janela dele e confere se deu certo. No Bluetooth nada muda.", out var scroll);
         var steps = new StackPanel();
         steps.Children.Add(PadUi.Head("PASSO A PASSO"));
-        steps.Children.Add(PerfUi.Line("1. Instalar o driver: o programa baixa o hidusbf do repositório oficial do autor e abre a janela dele.", PerfUi.Yellow));
-        steps.Children.Add(PerfUi.Line("2. Na janela do driver: escolha a linha do controle (mostrada abaixo), marque Filter On Device, escolha 1000 em Rate, clique Install Service (só na primeira vez) e Restart.", PerfUi.Yellow));
-        steps.Children.Add(PerfUi.Line("3. Medir: o programa confere se chegou a 1000 Hz e guarda.", PerfUi.Yellow));
+        steps.Children.Add(PerfUi.Line("1. Ligue o controle no cabo, direto numa porta de trás do PC (sem hub).", PerfUi.Yellow));
+        steps.Children.Add(PerfUi.Line("2. Clique em \"Instalar driver e abrir a janela\" e aceite o pedido de administrador.", PerfUi.Yellow));
+        steps.Children.Add(PerfUi.Line("3. Na janela do driver, nesta ordem:", PerfUi.Yellow));
+        steps.Children.Add(PadUi.Muted("   a) clique em Install Service (só na primeira vez);", 12));
+        steps.Children.Add(PadUi.Muted("   b) clique em [All] e desmarque \"Mice Only\", para o controle aparecer na lista;", 12));
+        steps.Children.Add(PadUi.Muted("   c) escolha a linha VID_054C&PID_0CE6 (DualSense) ou PID_09CC (DualShock 4);", 12));
+        steps.Children.Add(PadUi.Muted("   d) marque Filter On Device e confira que a coluna Filter? mostra Yes;", 12));
+        steps.Children.Add(PadUi.Muted("   e) escolha 1000 na taxa e clique em Restart.", 12));
+        steps.Children.Add(PerfUi.Line("4. Volte aqui e clique em \"Reiniciar o controle e medir\": o programa desliga e liga o controle e mede a taxa nova.", PerfUi.Yellow));
         var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         var install = PadUi.Button("Instalar driver e abrir a janela", primary: true);
         install.Click += async (_, _) => await InstallAsync();
+        var restart = PadUi.Button("Reiniciar o controle e medir");
+        restart.Click += async (_, _) => await RestartAndMeasureAsync();
         var measure = PadUi.Button("Medir agora");
         measure.Click += async (_, _) => await MeasureAsync();
         var undo = PadUi.Button("Voltar para 250 Hz (desfazer)");
@@ -634,6 +645,7 @@ internal sealed class PadOverclockPage : UserControl
         var site = PadUi.Button("Site oficial do driver");
         site.Click += (_, _) => PadUi.Open(PadOverclock.RepositoryUrl);
         buttons.Children.Add(install);
+        buttons.Children.Add(restart);
         buttons.Children.Add(measure);
         buttons.Children.Add(undo);
         buttons.Children.Add(site);
@@ -681,10 +693,22 @@ internal sealed class PadOverclockPage : UserControl
         _pads.Children.Add(PadUi.Muted("Controle Xbox, DualSense Edge e os outros não entram: usam outro driver ou não foram testados com este método.", 11.5));
 
         _checks.Children.Clear();
-        _checks.Children.Add(PadUi.Head("VERIFICAÇÃO ANTES DE ATIVAR"));
-        bool usb = pads.Any(p => p.Connection == PadConnection.Usb);
-        foreach (var (ok, text) in PadOverclock.Checks(driver, hvci, usb))
-            _checks.Children.Add(PerfUi.Line(text, ok ? PerfUi.Green : PerfUi.Orange));
+        _checks.Children.Add(PadUi.Head("CONFERÊNCIA, PASSO A PASSO"));
+        var usbPad = pads.FirstOrDefault(p => p.Connection == PadConnection.Usb);
+        ushort padProduct = usbPad?.Product ?? 0x0CE6;
+        var (running, filter) = await Task.Run(() => (PadSystem.OverclockServiceRunning(), PadSystem.OverclockFilterOn(padProduct)));
+        double? hzNow = AppServices.Settings.PadOverclockMeasured.TryGetValue(padProduct.ToString("X4"), out var h) ? h : null;
+        var diagnosis = OverclockDiagnosis.Run(usbPad is not null, driver, running, filter, hvci, hzNow);
+        foreach (var c in diagnosis)
+            _checks.Children.Add(PerfUi.Line((c.Ok == true ? "✔ " : c.Ok == false ? "✖ " : "• ") + c.Text, c.Ok == true ? PerfUi.Green : c.Ok == false ? PerfUi.Orange : PerfUi.Yellow));
+        if (OverclockDiagnosis.NextStep(diagnosis) is { } next)
+            _checks.Children.Add(new Border
+            {
+                Margin = new Thickness(0, 8, 0, 4), Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(8),
+                BorderBrush = PerfUi.B(PerfUi.Yellow), BorderThickness = new Thickness(1),
+                Child = new TextBlock { Text = "Próximo passo: " + next.Next, FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
+            });
+        _checks.Children.Add(PerfUi.Line("Anti-cheat: é um driver de filtro de terceiros. Depois de ativar, abra seus jogos uma vez para conferir.", PerfUi.Orange));
         _checks.Children.Add(PadUi.Muted("O driver é gratuito e do autor (LordOfMice); o MB Extreme não inclui o driver, só baixa do repositório oficial quando você pede.", 11.5));
     }
 
@@ -718,6 +742,7 @@ internal sealed class PadOverclockPage : UserControl
                 _status.Text = "O pacote baixado não tem o Setup.exe. Abra o site oficial do driver e baixe manualmente.";
                 return;
             }
+            if (PadSystem.MemoryIntegrityOn()) PrepareNoPatch(setup);
             OpenSetup(setup);
             _status.Foreground = PadUi.Res("MutedBrush");
             _status.Text = "Na janela do driver: escolha a linha do controle, marque Filter On Device, escolha 1000 em Rate, Install Service e Restart. Depois clique em Medir agora.";
@@ -727,6 +752,42 @@ internal sealed class PadOverclockPage : UserControl
             _status.Foreground = PadUi.Res("BadBrush");
             _status.Text = "Não foi possível baixar ou abrir o driver: " + ex.Message;
         }
+    }
+
+    /// <summary>
+    /// Com a Integridade de memória ligada, a versão com patch não carrega: copia a versão sem patch (DRIVER\AMD64_AS\NOPATCH, indicada pelo
+    /// autor para controles e mouses) para junto do Setup.exe, que instala o que está na pasta dele.
+    /// </summary>
+    private void PrepareNoPatch(string setup)
+    {
+        try
+        {
+            string? folder = OverclockDiagnosis.NoPatchFolder(Directory.EnumerateDirectories(ToolDir, "*", SearchOption.AllDirectories));
+            if (folder is null) return;
+            string dest = System.IO.Path.GetDirectoryName(setup)!;
+            foreach (string file in Directory.EnumerateFiles(folder).Where(f => f.EndsWith(".sys", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cat", StringComparison.OrdinalIgnoreCase)))
+                File.Copy(file, System.IO.Path.Combine(dest, System.IO.Path.GetFileName(file)), overwrite: true);
+            _status.Text = "Integridade de memória ligada: preparei a versão do driver sem patch, que funciona com ela.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Desliga e liga o controle no Windows (como tirar e pôr o cabo), espera ele voltar e mede.</summary>
+    private async Task RestartAndMeasureAsync()
+    {
+        var pad = (await Task.Run(() => SupportedPads())).FirstOrDefault(p => p.Connection == PadConnection.Usb);
+        if (pad is null)
+        {
+            _status.Foreground = PadUi.Res("WarnBrush");
+            _status.Text = "Ligue o DualSense ou o DualShock 4 no cabo USB e tente de novo.";
+            return;
+        }
+        _status.Foreground = PadUi.Res("WarnBrush");
+        _status.Text = "Reiniciando o controle...";
+        bool ok = await Task.Run(() => PadSystem.RestartPad(pad.Product));
+        if (!ok) _status.Text = "Não deu para reiniciar pelo Windows: tire o cabo do controle, coloque de novo e clique em Medir agora.";
+        await Task.Delay(3000);   // o controle leva uns segundos para voltar
+        await MeasureAsync();
     }
 
     private static string? FindSetup() =>

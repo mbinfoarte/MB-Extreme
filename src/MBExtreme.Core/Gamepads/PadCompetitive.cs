@@ -108,6 +108,56 @@ public static class PadOverclock
     }
 }
 
+/// <summary>Um item da conferência do overclock: situação, o que foi visto e o que fazer.</summary>
+public sealed record OverclockCheck(bool? Ok, string Text, string? Next = null);
+
+/// <summary>
+/// Conferência passo a passo do overclock 1000 Hz, do mais básico ao final: cabo, driver instalado, driver rodando, filtro no controle,
+/// Integridade de memória e a taxa medida. Mostra o primeiro passo que falta, para a pessoa saber exatamente o que fazer.
+/// </summary>
+public static class OverclockDiagnosis
+{
+    public static IReadOnlyList<OverclockCheck> Run(bool usb, bool driverInstalled, bool serviceRunning, bool filterOnPad, bool memoryIntegrityOn, double? measuredHz)
+    {
+        var list = new List<OverclockCheck>
+        {
+            usb ? new(true, "Controle no cabo USB.") : new(false, "Controle fora do cabo.", "Ligue o DualSense no cabo, direto numa porta de trás do PC. No Bluetooth a taxa não muda."),
+            driverInstalled ? new(true, "Driver hidusbf instalado.") : new(false, "Driver hidusbf não instalado.", "Clique em \"Instalar driver e abrir a janela\" e, na janela, em Install Service."),
+        };
+        if (driverInstalled)
+            list.Add(serviceRunning ? new(true, "Driver rodando.")
+                : new(false, "O driver está instalado, mas não está rodando.", memoryIntegrityOn
+                    ? "A Integridade de memória pode estar bloqueando o driver. Use a versão sem patch (o programa já prepara) ou desligue em Segurança do Windows › Segurança do dispositivo › Isolamento de núcleo e reinicie o PC."
+                    : "Reinicie o PC ou, na janela do driver, clique em Install Service de novo."));
+        list.Add(filterOnPad ? new(true, "Filtro ligado no controle (Filter? = Yes).")
+            : new(false, "Filtro ainda não está no controle.", "Na janela do driver: clique em [All], desmarque \"Mice Only\", escolha a linha VID_054C&PID_0CE6, marque Filter On Device, escolha 1000 e clique em Restart."));
+        list.Add(new(memoryIntegrityOn ? null : true, memoryIntegrityOn ? "Integridade de memória ligada: a versão com patch não carrega; a sem patch, sim." : "Integridade de memória desligada."));
+        list.Add(measuredHz switch
+        {
+            null => new(null, "Taxa ainda não medida.", "Clique em \"Reiniciar o controle e medir\"."),
+            >= 800 => new(true, $"Medido: {measuredHz:0} Hz. Overclock ativo."),
+            >= 400 => new(null, $"Medido: {measuredHz:0} Hz.", "Escolha 1000 na janela do driver e confira se o controle está direto numa porta de trás, sem hub."),
+            _ => new(false, $"Medido: {measuredHz:0} Hz (taxa de fábrica).", "Depois de mudar na janela do driver, clique em \"Reiniciar o controle e medir\"."),
+        });
+        return list;
+    }
+
+    /// <summary>O primeiro passo que falta (null = tudo certo).</summary>
+    public static OverclockCheck? NextStep(IReadOnlyList<OverclockCheck> checks) => checks.FirstOrDefault(c => c.Ok == false && c.Next is not null);
+
+    /// <summary>
+    /// Pasta com o driver sem patch para Windows 8.1 e acima (DRIVER\AMD64_AS\NOPATCH): o autor indica essa versão para controles e mouses
+    /// "Full Speed" e ela foi refeita para funcionar com a Integridade de memória. Null se o pacote não tiver.
+    /// </summary>
+    public static string? NoPatchFolder(IEnumerable<string> folders)
+    {
+        static string Norm(string p) => p.Replace('\\', '/').TrimEnd('/');
+        var list = folders.Select(Norm).ToList();
+        return list.FirstOrDefault(f => f.EndsWith("/AMD64_AS/NOPATCH", StringComparison.OrdinalIgnoreCase))
+            ?? list.FirstOrDefault(f => f.EndsWith("/AMD64/NOPATCH", StringComparison.OrdinalIgnoreCase));
+    }
+}
+
 /// <summary>Leituras do Windows para o Controle competitivo e o Overclock.</summary>
 [SupportedOSPlatform("windows")]
 public static class PadSystem
@@ -118,6 +168,63 @@ public static class PadSystem
         using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = root.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\hidusbf", false);
         return key is not null;
+    }
+
+    /// <summary>O serviço do hidusbf está rodando (carregado pelo Windows).</summary>
+    public static bool OverclockServiceRunning()
+    {
+        // driver de filtro: só aparece rodando com o controle ligado no cabo
+        try { return Shell.Run("sc.exe", "query", "hidusbf").Output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    /// <summary>Instâncias do controle no USB (o aparelho e as interfaces dele), como o Windows guarda em Enum\USB.</summary>
+    public static IReadOnlyList<string> PadInstances(ushort product)
+    {
+        var list = new List<string>();
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var usb = root.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB", false);
+        if (usb is null) return list;
+        string prefix = $"VID_054C&PID_{product:X4}";
+        foreach (string dev in usb.GetSubKeyNames().Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            using var key = usb.OpenSubKey(dev, false);
+            if (key is null) continue;
+            foreach (string inst in key.GetSubKeyNames()) list.Add($@"USB\{dev}\{inst}");
+        }
+        return list;
+    }
+
+    /// <summary>O filtro hidusbf está ligado em alguma instância do controle (o "Filter? = Yes" da janela do driver).</summary>
+    public static bool OverclockFilterOn(ushort product)
+    {
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        foreach (string id in PadInstances(product))
+        {
+            using var key = root.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + id, false);
+            foreach (string name in new[] { "UpperFilters", "LowerFilters" })
+                if (key?.GetValue(name) is string[] filters && filters.Any(f => f.Equals("hidusbf", StringComparison.OrdinalIgnoreCase))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Desliga e liga o controle no Windows (o mesmo que tirar e pôr o cabo): o driver aplica a taxa nova.</summary>
+    public static bool RestartPad(ushort product)
+    {
+        var parent = PadInstances(product).Where(id => !id.Contains("&MI_", StringComparison.OrdinalIgnoreCase)).ToList();
+        bool any = false;
+        foreach (string id in parent)
+        {
+            if (IsDisabled(id) is null) continue;   // instância antiga, de outra vez que o controle foi ligado
+            var r = Shell.Run("pnputil.exe", "/restart-device", id);
+            if (r.ExitCode != 0)
+            {
+                try { SetEnabled(id, false); SetEnabled(id, true); }
+                catch (InvalidOperationException) { continue; }
+            }
+            any = true;
+        }
+        return any;
     }
 
     public static bool MemoryIntegrityOn()

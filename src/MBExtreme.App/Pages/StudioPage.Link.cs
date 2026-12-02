@@ -99,7 +99,7 @@ public sealed partial class StudioPage
         });
         panel.Children.Add(Field("Código", new StackPanel { Orientation = Orientation.Horizontal, Children = { code, connect } }, 100));
         panel.Children.Add(Muted("O código aparece no PC do jogo. Digita uma vez: nas próximas, este PC reconecta sozinho.", 11));
-        panel.Children.Add(_linkStatus);
+        panel.Children.Add(UiTree.Free(_linkStatus));
         panel.Children.Add(Muted("Na primeira vez, o Windows pergunta se o MB Extreme pode usar a rede: marque Redes privadas e clique em Permitir (nos dois PCs).", 11));
         var again = SmallButton("Procurar de novo", (_, _) => rebuild());
         again.HorizontalAlignment = HorizontalAlignment.Left;
@@ -150,7 +150,7 @@ public sealed partial class StudioPage
         start.Margin = new Thickness(0, 10, 0, 6);
         panel.Children.Add(start);
         _linkStatus.Text = _linkHost is null ? "Desligado." : _linkReceiver is null ? "Esperando o PC da live conectar..." : $"Enviando para {_linkReceiverName ?? _linkReceiver.ToString()} ({_linkReceiver}).";
-        panel.Children.Add(_linkStatus);
+        panel.Children.Add(UiTree.Free(_linkStatus));
         panel.Children.Add(Muted("Na primeira vez, o Windows pergunta se o MB Extreme pode usar a rede: marque Redes privadas e clique em Permitir.", 11));
         return panel;
     }

@@ -232,6 +232,13 @@ public partial class App : Application
             return;
         }
 
+        if (MBExtreme.UI.UiTree.IsDoubleParent(e.Exception))
+        {
+            // defeito de montagem de uma tela (um pedaço da interface em dois lugares): grava e segue, sem fechar o programa
+            LogOnly(e.Exception);
+            return;
+        }
+
         Report(e.Exception);
         Shutdown(1);
     }

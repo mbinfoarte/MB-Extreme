@@ -254,7 +254,7 @@ public sealed partial class NetCenterPage
         }
         head.Children.Add(new TextBlock { Text = string.Join(" ", title.ToUpperInvariant().ToCharArray()).Replace("   ", "  "), FontFamily = new FontFamily("Consolas"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brush("MutedBrush") });
         st.Children.Add(head);
-        st.Children.Add(body);
+        st.Children.Add(body is FrameworkElement fe ? UiTree.Free(fe) : body);   // os quadros ao vivo são reaproveitados a cada vez que a Visão geral é remontada
         return new Border
         {
             Child = st, Padding = new Thickness(16, 14, 16, 14), Margin = new Thickness(0, 0, 0, 14), CornerRadius = new CornerRadius(14),

@@ -16,4 +16,9 @@ internal static class UiTree
         }
         return element;
     }
+
+    /// <summary>O erro é o de "elemento com dois pais" (um defeito de montagem de tela, não do PC): dá para seguir sem fechar o programa.</summary>
+    public static bool IsDoubleParent(Exception ex) =>
+        ex is InvalidOperationException && ex.StackTrace is { } st &&
+        (st.Contains("ChangeLogicalParent", StringComparison.Ordinal) || st.Contains("AddVisualChild", StringComparison.Ordinal));
 }

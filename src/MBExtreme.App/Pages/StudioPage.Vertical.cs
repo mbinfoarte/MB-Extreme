@@ -65,17 +65,11 @@ public sealed partial class StudioPage
         _tabVertical.Children.Clear();
         foreach (var box in new FrameworkElement[] { _verticalMock, _speechStatus, _speechProgress, _captionNow }) Detach(box);
 
-        _tabVertical.Children.Add(Muted("Grava, transmite e salva o replay já no formato vertical (Shorts, Reels, TikTok): a tela é montada em tempo real, com o mesmo áudio, câmeras, filtros, canal e Pix das outras abas. Sem edição depois.", 11));
-        var on = new CheckBox { Content = "Usar vídeo vertical", IsChecked = _s.StudioVerticalOn, FontWeight = FontWeights.SemiBold, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 6, 0, 4) };
-        on.Click += (_, _) => { _s.StudioVerticalOn = on.IsChecked == true; BuildVertical(); UpdatePlan(); RefreshLayoutChips(); RefreshStudioLayout(); UpdateVerticalLive(); };
-        _tabVertical.Children.Add(on);
-
-        var copy = new CheckBox { Content = "Gravar também uma cópia vertical, ao mesmo tempo que o vídeo normal", IsChecked = _s.StudioVerticalCopy, IsEnabled = !_s.StudioVerticalOn, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 2, 0, 2) };
-        copy.Click += (_, _) => { _s.StudioVerticalCopy = copy.IsChecked == true; BuildVertical(); RefreshLayoutChips(); RefreshStudioLayout(); UpdateVerticalLive(); };
-        _tabVertical.Children.Add(copy);
         _tabVertical.Children.Add(Muted(_s.StudioVerticalOn
-            ? "A cópia vale quando o vídeo principal é o normal (horizontal)."
-            : "Você grava normalmente e, no mesmo momento, sai um segundo arquivo vertical (\"-vertical\") com o enquadramento escolhido abaixo, sem editar depois. Só vale com a gravação ligada; usa mais a placa de vídeo (dois codificadores) e o replay e a transmissão continuam no vídeo normal.", 11));
+            ? "O vídeo sai em pé, montado ao vivo, com o mesmo áudio, câmeras, filtros, canal e Pix."
+            : _s.StudioVerticalCopy
+                ? "Junto com o vídeo normal sai um segundo arquivo em pé (\"-vertical\"). Só vale com a gravação ligada e usa mais a placa de vídeo."
+                : "Escolha \"Só vertical\" ou \"Os dois juntos\" em Formatos e avançado.", 11));
 
         if (_s.StudioVerticalOn || _s.StudioVerticalCopy)
         {
@@ -314,22 +308,23 @@ public sealed partial class StudioPage
 
     // ---------------------------------------------------------------- legendas
 
+    /// <summary>Opções das legendas, abertas pelo botão Ajustar (a chave fica no cartão de Formatos e avançado e na lista de Overlays).</summary>
     private void BuildCaptionSection()
     {
-        _tabVertical.Children.Add(Heading("Legendas automáticas em tempo real"));
-        _tabVertical.Children.Add(Muted("O que você fala vira legenda no próprio vídeo (na gravação, na transmissão e no replay), sem editar depois. O reconhecimento de voz roda no seu PC, sem internet e sem enviar o áudio para ninguém; em português, funciona melhor com voz clara e microfone próximo.", 11));
+        _captionDetail.Children.Clear();
+        _captionDetail.Children.Add(Muted("O que você fala vira legenda no vídeo (gravação, live e replay). A voz é reconhecida no seu PC, sem internet. Funciona melhor com voz clara e microfone perto.", 11));
         var on = new CheckBox { Content = "Colocar legendas no vídeo", IsChecked = _s.StudioCaptionOn, FontWeight = FontWeights.SemiBold, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 6, 0, 4) };
         on.Click += (_, _) => { _s.StudioCaptionOn = on.IsChecked == true; BuildVertical(); };
-        _tabVertical.Children.Add(on);
+        _captionDetail.Children.Add(on);
         if (!_s.StudioCaptionOn) return;
 
-        _tabVertical.Children.Add(Field("Quem fala", Chips(new[] { "Meu microfone", "Som do PC (vídeos, convidados)" }, Math.Clamp(_s.StudioCaptionSource, 0, 1), i => _s.StudioCaptionSource = i), 110));
-        _tabVertical.Children.Add(Field("Tamanho", Chips(new[] { "Pequena", "Média", "Grande" }, Math.Clamp(_s.StudioCaptionSizeIndex, 0, 2), i => _s.StudioCaptionSizeIndex = i), 110));
-        _tabVertical.Children.Add(Field("Posição", Chips(new[] { "Embaixo", "No meio", "Em cima", "Na divisória" }, Math.Clamp(_s.StudioCaptionPosition, 0, 3), i => { _s.StudioCaptionPosition = i; RefreshVerticalMock(); }), 110));
-        _tabVertical.Children.Add(Field("Cor", Chips(new[] { "Branca", "Amarela", "Verde" }, Math.Clamp(_s.StudioCaptionColor, 0, 2), i => _s.StudioCaptionColor = i), 110));
+        _captionDetail.Children.Add(Field("Quem fala", Chips(new[] { "Meu microfone", "Som do PC (vídeos, convidados)" }, Math.Clamp(_s.StudioCaptionSource, 0, 1), i => _s.StudioCaptionSource = i), 110));
+        _captionDetail.Children.Add(Field("Tamanho", Chips(new[] { "Pequena", "Média", "Grande" }, Math.Clamp(_s.StudioCaptionSizeIndex, 0, 2), i => _s.StudioCaptionSizeIndex = i), 110));
+        _captionDetail.Children.Add(Field("Posição", Chips(new[] { "Embaixo", "No meio", "Em cima", "Na divisória" }, Math.Clamp(_s.StudioCaptionPosition, 0, 3), i => { _s.StudioCaptionPosition = i; RefreshVerticalMock(); }), 110));
+        _captionDetail.Children.Add(Field("Cor", Chips(new[] { "Branca", "Amarela", "Verde" }, Math.Clamp(_s.StudioCaptionColor, 0, 2), i => _s.StudioCaptionColor = i), 110));
         var upper = new CheckBox { Content = "TUDO EM MAIÚSCULAS (estilo Shorts)", IsChecked = _s.StudioCaptionUpper, Foreground = Brush("TextBrush") };
         upper.Click += (_, _) => _s.StudioCaptionUpper = upper.IsChecked == true;
-        _tabVertical.Children.Add(Field("Letras", upper, 110));
+        _captionDetail.Children.Add(Field("Letras", upper, 110));
 
         var model = new StackPanel();
         model.Children.Add(_speechStatus);
@@ -338,11 +333,11 @@ public sealed partial class StudioPage
         download.Visibility = Vis(!SpeechInstaller.IsInstalled);
         download.HorizontalAlignment = HorizontalAlignment.Left;
         model.Children.Add(download);
-        _tabVertical.Children.Add(Field("Modelo de voz", model, 110));
+        _captionDetail.Children.Add(Field("Modelo de voz", model, 110));
         RefreshSpeechStatus();
 
-        _tabVertical.Children.Add(Field("No ar agora", _captionNow, 110));
-        _tabVertical.Children.Add(Muted("A legenda acompanha o que você diz com atraso de cerca de um segundo e some depois de alguns segundos de silêncio. Dá para ligar e desligar com o estúdio no ar (a captura reinicia por alguns segundos).", 11));
+        _captionDetail.Children.Add(Field("No ar agora", _captionNow, 110));
+        _captionDetail.Children.Add(Muted("A legenda chega com cerca de um segundo de atraso e some depois de um tempo em silêncio. Ligar ou desligar com o estúdio no ar reinicia a captura por alguns segundos.", 11));
     }
 
     private void RefreshSpeechStatus()

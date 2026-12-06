@@ -37,8 +37,8 @@ public sealed partial class StudioPage
         {
             ("Live", "stream", new[] { 7, 13, 8 }),
             ("Gravação", "record", new[] { 0, 3, 4, 2, 11 }),   // a Vertical fica dentro de Formatos e avançado
-            ("Replay", "replay", new[] { 9, 10 }),
-            ("Overlays", "gear", new[] { 5, 6, 12 }),
+            ("Replay", "replay", new[] { 9 }),        // os atalhos abrem numa janela pequena dentro do Replay
+            ("Overlays", "gear", new[] { 5 }),        // Pix, chat e legendas ficam na mesma lista
         };
         var lastTab = groups.Select(g => g.Tabs[0]).ToArray();
         _settingsTab = 7;
@@ -50,11 +50,13 @@ public sealed partial class StudioPage
 
         void Show(int tab)
         {
-            if (tab == 1) tab = 11;   // Vertical e Avançado são uma aba só: Formatos e avançado
+            if (tab == 1) tab = 11;   // o vídeo vertical se ajusta em Formatos e avançado
+            if (tab is 6 or 12) tab = 5;   // Pix e Chat e extras agora estão na lista de Overlays
+            if (tab == 10) tab = 9;   // os atalhos ficam no Replay
             _settingsTab = tab;
             int group = Math.Max(0, Array.FindIndex(groups, g => g.Tabs.Contains(tab)));
             lastTab[group] = tab;
-            for (int t = 0; t < tabs.Length; t++) tabs[t].Visibility = Vis(t == tab || (tab == 11 && t == 1));
+            for (int t = 0; t < tabs.Length; t++) tabs[t].Visibility = Vis(t == tab);
 
             for (int i = 0; i < bigs.Count; i++)
             {
@@ -80,9 +82,9 @@ public sealed partial class StudioPage
 
             if (tabs[tab] == _tabStream) UpdatePlan();
             if (tab == 3) RefreshLimiterNow();
-            if (tab == 6) BuildPixCard();
-            if (tab == 12) BuildExtras();
-            if (tab == 9) BuildReplayGallery();   // lances novos aparecem ao abrir a aba
+            if (tab == 9) BuildReplaySettings();   // lances novos aparecem ao abrir a aba
+            if (tab == 2) { _imageSample = null; BuildImage(); }   // o "antes" usa a imagem atual da captura
+            subRow.Visibility = Vis(groups[group].Tabs.Length > 1);
         }
 
         for (int i = 0; i < groups.Length; i++)
@@ -302,46 +304,6 @@ public sealed partial class StudioPage
         }
         Paint(Math.Clamp(corner, 0, 3));
         return grid;
-    }
-
-    // ---------------------------------------------------------------- Pix (cartão) e Extras
-
-    private void BuildPixCard()
-    {
-        _tabPixCard.Children.Clear();
-        string where = CornerNames[Math.Clamp(_s.StudioPixCorner, 0, 3)];
-        string text = (_s.StudioPixUseOwn ? "QR do seu banco" : _s.StudioPixKey.Length > 0 ? "QR gerado pela sua chave" : "Falta preencher a chave Pix")
-                      + $" · {where}" + (_s.StudioPixEveryMinutes == 0 ? ", sempre na tela." : $", a cada {_s.StudioPixEveryMinutes} min.");
-        _tabPixCard.Children.Add(SummaryCard("Pix na live", _s.StudioPixOn, text, _tabPix, "Configurar", () => { BuildPix(); UpdateGhosts(); }));
-        if (_tabPixCard.Children[0] is Border card) card.Width = 420;
-    }
-
-    private void BuildExtras()
-    {
-        _tabExtras.Children.Clear();
-        var cards = new WrapPanel();
-
-        var chat = new StackPanel();
-        var auto = new CheckBox { Content = "Abrir e conectar o chat sozinho quando a live começar", IsChecked = _s.StudioChatAuto, Foreground = Brush("TextBrush") };
-        auto.Click += (_, _) => _s.StudioChatAuto = auto.IsChecked == true;
-        chat.Children.Add(auto);
-        var chatHere = SmallButton("Abrir o chat aqui no programa", (_, _) => { Window.GetWindow(chat)?.Close(); ShowChatWindow(); }, true);
-        chatHere.HorizontalAlignment = HorizontalAlignment.Left;
-        chatHere.Margin = new Thickness(0, 8, 0, 0);
-        chat.Children.Add(chatHere);
-        var openChat = SmallButton("Abrir no navegador", (_, _) => OpenChat());
-        openChat.HorizontalAlignment = HorizontalAlignment.Left;
-        openChat.Margin = new Thickness(0, 6, 0, 0);
-        chat.Children.Add(openChat);
-        chat.Children.Add(Muted("O canal ou a live do chat ficam em Live › Conexão e qualidade.", 11));
-        cards.Children.Add(SummaryCard("Chat ao vivo", _s.StudioChatAuto, "Mostra o chat e destaca as perguntas para você responder.", chat, "Configurar", BuildExtras));
-
-        cards.Children.Add(SummaryCard("Enviar para outro PC (MB Link)", _linkHost is not null, "Live com 2 PCs: este PC só captura e manda pela rede; o outro monta as cenas e transmite.", "Configurar", OpenLinkSender));
-        cards.Children.Add(SummaryCard("Legendas ao vivo", _s.StudioCaptionOn, "Escreve na tela o que você fala, em tempo real.", "Configurar", () => _selectTab?.Invoke(1)));
-        cards.Children.Add(SummaryCard("Clipes automáticos", _s.StudioAutoClip, "Salva sozinho os melhores lances pelo som da partida.", "Configurar", () => _selectTab?.Invoke(9)));
-        cards.Children.Add(SummaryCard("Vídeos curtos (Shorts)", null, "Corta trechos de um vídeo longo em vídeos verticais.", "Abrir", () => MainWindow.Current?.Go("shorts")));
-        cards.Children.Add(SummaryCard("Enviar vídeo ao YouTube", YouTubeConnected, YouTubeConnected ? "Manda uma gravação ou um clipe direto para o seu canal." : "Conecte a conta uma vez em Live › Contas e chaves.", "Enviar", () => OpenUploadDialog()));
-        _tabExtras.Children.Add(cards);
     }
 
     // ---------------------------------------------------------------- Live › Contas e chaves

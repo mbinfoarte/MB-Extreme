@@ -294,7 +294,6 @@ public sealed partial class StudioPage : ToolPageBase
         BuildSource();
         BuildTiles();
         BuildSettings();
-        BuildEngine();
         BuildVideo();
         MigrateCamera();
         BuildVertical();
@@ -307,8 +306,7 @@ public sealed partial class StudioPage : ToolPageBase
         BuildStatsTab();
         BuildReplaySettings();
         BuildShortcuts();
-        BuildCompat();
-        BuildSceneOptions();
+        BuildFormats();
 
         Body.Children.Add(BuildFilesHeader());
         Body.Children.Add(_files);
@@ -592,6 +590,7 @@ public sealed partial class StudioPage : ToolPageBase
         Paint(_tileRecord, _outRecord);
         Paint(_tileStream, _outStream);
         Paint(_tileReplay, _outReplay);
+        RefreshReplayTop();
     }
 
     // ---- origem com pré-visualização
@@ -844,15 +843,6 @@ public sealed partial class StudioPage : ToolPageBase
     }
 
     // ---- configurações em abas
-
-    private void BuildEngine()
-    {
-        _tabAdvanced.Children.Add(Heading("Motor de vídeo"));
-        _tabAdvanced.Children.Add(CardOf(_engineStatus));
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        buttons.Children.Add(SmallButton("Testar os codificadores da placa de novo", async (_, _) => await DetectAsync()));
-        _tabAdvanced.Children.Add(buttons);
-    }
 
     private void BuildVideo()
     {
@@ -1331,36 +1321,6 @@ public sealed partial class StudioPage : ToolPageBase
         return games;
     }
 
-    private void BuildImage()
-    {
-        _tabImage.Children.Clear();
-        _tabImage.Children.Add(Muted("Ajustes de cor e nitidez da tela ou janela capturada, aplicados antes dos textos e das câmeras. Eles usam o processador (a captura passa a ser redimensionada e tratada por software); em PC fraco prefira \"Original\".", 11));
-
-        int current = ImageFilter.Presets.ToList().FindIndex(p => Math.Abs(p.Filter.Brightness - _s.StudioFilterBrightness) < 0.001 && Math.Abs(p.Filter.Contrast - _s.StudioFilterContrast) < 0.001
-            && Math.Abs(p.Filter.Saturation - _s.StudioFilterSaturation) < 0.001 && Math.Abs(p.Filter.Gamma - _s.StudioFilterGamma) < 0.001
-            && Math.Abs(p.Filter.Sharpness - _s.StudioFilterSharpness) < 0.001 && p.Filter.Denoise == _s.StudioFilterDenoise && p.Filter.Vignette == _s.StudioFilterVignette);
-        _tabImage.Children.Add(Field("Predefinição", Chips(ImageFilter.Presets.Select(p => p.Name).ToList(), current, i =>
-        {
-            var f = ImageFilter.Presets[i].Filter;
-            _s.StudioFilterBrightness = f.Brightness; _s.StudioFilterContrast = f.Contrast; _s.StudioFilterSaturation = f.Saturation;
-            _s.StudioFilterGamma = f.Gamma; _s.StudioFilterSharpness = f.Sharpness; _s.StudioFilterDenoise = f.Denoise; _s.StudioFilterVignette = f.Vignette;
-            BuildImage();
-        })));
-        if (current >= 0) _tabImage.Children.Add(Field("", Muted(ImageFilter.Presets[current].Description, 11)));
-
-        double[] bright = { -0.1, -0.05, 0, 0.05, 0.1 };
-        double[] contrast = { 0.9, 1.0, 1.1, 1.2, 1.3 };
-        double[] saturation = { 0.7, 1.0, 1.2, 1.4, 1.7 };
-        double[] sharp = { 0, 0.4, 0.8, 1.2, 1.6 };
-        _tabImage.Children.Add(Field("Brilho", Levels(bright, _s.StudioFilterBrightness, v => _s.StudioFilterBrightness = v, v => v == 0 ? "normal" : v > 0 ? $"+{v * 100:0}" : $"{v * 100:0}")));
-        _tabImage.Children.Add(Field("Contraste", Levels(contrast, _s.StudioFilterContrast, v => _s.StudioFilterContrast = v, v => $"{v:0.0}")));
-        _tabImage.Children.Add(Field("Cores (saturação)", Levels(saturation, _s.StudioFilterSaturation, v => _s.StudioFilterSaturation = v, v => $"{v:0.0}")));
-        _tabImage.Children.Add(Field("Nitidez", Levels(sharp, _s.StudioFilterSharpness, v => _s.StudioFilterSharpness = v, v => v == 0 ? "desligada" : $"{v:0.0}")));
-        _tabImage.Children.Add(Field("Reduzir chiado", Chips(new[] { "Desligado", "Leve", "Médio", "Forte" }, Math.Clamp(_s.StudioFilterDenoise, 0, 3), i => _s.StudioFilterDenoise = i)));
-        _tabImage.Children.Add(Field("Vinheta (escurece os cantos)", Chips(new[] { "Desligada", "Leve", "Média", "Forte" }, Math.Clamp(_s.StudioFilterVignette, 0, 3), i => _s.StudioFilterVignette = i)));
-        _tabImage.Children.Add(Muted("Para as câmeras, escolha a qualidade e o espelho na aba Câmeras (cada câmera tem o seu). Desfocar o fundo, enquadramento automático e contato visual exigem reconhecer a pessoa na imagem (inteligência artificial) e ainda não existem aqui. Quem tem placa NVIDIA pode usar o NVIDIA Broadcast: a \"câmera virtual\" dele aparece na lista de câmeras como qualquer outra.", 11));
-    }
-
     /// <summary>Botões com alguns níveis de um ajuste; o mais próximo do valor atual fica marcado.</summary>
     private WrapPanel Levels(double[] values, double current, Action<double> set, Func<double, string> label)
     {
@@ -1375,51 +1335,10 @@ public sealed partial class StudioPage : ToolPageBase
 
     private static string OverlayPath(string name) => System.IO.Path.Combine(OverlayFolder, name);
 
-    /// <summary>
-    /// Lista dos overlays (como na maquete): logo, Pix, abertura e letreiro com o nome, cada um com o estado e o atalho para ajustar.
-    /// Ligar e desligar fica no ajuste de cada um (logo abaixo, ou na aba Pix).
-    /// </summary>
-    private UIElement OverlayList()
-    {
-        // camadas: a caixinha é o "olho" (mostrar/esconder na hora); Ajustar leva às opções daquele overlay
-        var table = new CompactTable(new[] { new TableColumn("Camada"), new TableColumn("O que mostra", 240), new TableColumn("Estado", 100), new TableColumn("", 90, HorizontalAlignment.Right) })
-            { Margin = new Thickness(0, 0, 0, 12) };
-        TableRow Row(string title, string detail, bool on, string glyph, Action<bool> set, Action edit)
-        {
-            var b = new Button { Content = "Ajustar", Style = (Style)FindResource("GhostButton"), Padding = new Thickness(9, 1, 9, 2), FontSize = 11.5 };
-            b.Click += (_, _) => edit();
-            var box = new CheckBox { IsChecked = on, ToolTip = "Mostrar ou esconder" };
-            box.Click += (_, _) =>
-            {
-                set(box.IsChecked == true);
-                _s.Save();
-                UpdateGhosts();
-                Dispatcher.BeginInvoke(new Action(BuildChannel));
-            };
-            return new TableRow(box, CompactTable.Glyph(glyph, on ? "AccentBrush" : "MutedBrush"), new object[]
-            {
-                title, detail, CompactTable.Badge(on ? "Visível" : "Oculto", on ? "OkBrush" : "MutedBrush"), b,
-            });
-        }
-        table.SetRows(new[]
-        {
-            Row("Logo do canal", "marca d'água no canto", _s.StudioLogoOn, "\uE8B9", v => _s.StudioLogoOn = v, () => _logoPreview.BringIntoView()),
-            Row("Letreiro com o nome", "faixa com nome e chamada", _s.StudioLowerOn, "\uE8D2", v => _s.StudioLowerOn = v, () => _lowerPreview.BringIntoView()),
-            Row("Pix", "QR Code e chave para doações", _s.StudioPixOn, "\uE8C7", v => { _s.StudioPixOn = v; BuildPixCard(); }, () => _selectTab?.Invoke(6)),
-            Row("Abertura", "vinheta no começo", _s.StudioIntroOn, "\uE768", v => _s.StudioIntroOn = v, () => _introPreview.BringIntoView()),
-            Row("Chat e extras", "chat na tela e alertas", _s.StudioChatAuto, "\uE8BD", v => _s.StudioChatAuto = v, () => _selectTab?.Invoke(12)),
-        });
-        var panel = new StackPanel();
-        panel.Children.Add(new TextBlock { Text = "Camadas · a de cima fica na frente", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
-        panel.Children.Add(table);
-        return panel;
-    }
-
     private void BuildChannel()
     {
         _tabChannel.Children.Clear();
         foreach (var box in new FrameworkElement[] { _chName, _chPresenter, _chTagline, _introPreview, _lowerPreview, _logoPreview }) Detach(box);
-        _tabChannel.Children.Add(OverlayList());
 
         // ---- identidade
         var identity = new StackPanel();
@@ -1478,12 +1397,7 @@ public sealed partial class StudioPage : ToolPageBase
         foreach (var panel in new[] { introPanel, lowerPanel })
             panel.Children.Add(Muted("Segue o relógio da transmissão e aparece também na gravação e no replay. Com o estúdio no ar, entra ao usar \"Aplicar agora\".", 11));
 
-        var cards = new WrapPanel();
-        cards.Children.Add(SummaryCard("Identidade", null, _s.StudioChannelName.Length > 0 ? _s.StudioChannelName : "Nome, apresentador, frase, logo e cor do canal.", identity, "Editar", BuildChannel));
-        cards.Children.Add(SummaryCard("Abertura", _s.StudioIntroOn, $"Cartão de entrada, {_s.StudioIntroSeconds} s na tela.", introPanel, "Editar", BuildChannel));
-        cards.Children.Add(SummaryCard("Faixa com nome", _s.StudioLowerOn, _s.StudioLowerEveryMinutes == 0 ? "Aparece uma vez, no rodapé." : $"Volta a cada {_s.StudioLowerEveryMinutes} min.", lowerPanel, "Editar", BuildChannel));
-        cards.Children.Add(SummaryCard("Logo", _s.StudioLogoOn, _s.StudioChannelLogo is null ? "Sua marca num canto da tela (escolha o logo em Identidade)." : $"{CurrentLogo().WidthPx} px · muda ao vivo, sem reiniciar", logoPanel, "Editar", BuildChannel));
-        _tabChannel.Children.Add(cards);
+        FillOverlayTab(identity, introPanel, lowerPanel, logoPanel);
         RefreshChannelPreview();
     }
 
@@ -1568,7 +1482,7 @@ public sealed partial class StudioPage : ToolPageBase
 
         var on = Check("Mostrar o QR do Pix na transmissão", "O QR aparece num canto do vídeo (na transmissão, na gravação e no replay) para o público apoiar a live.");
         on.IsChecked = _s.StudioPixOn;
-        on.Click += (_, _) => { _s.StudioPixOn = on.IsChecked == true; UpdateGhosts(); BuildPixCard(); };
+        on.Click += (_, _) => { _s.StudioPixOn = on.IsChecked == true; UpdateGhosts(); };
         _tabPix.Children.Add(on);
 
         _tabPix.Children.Add(Field("Origem do QR", Chips(new[] { "Gerar pela minha chave Pix", "Usar o QR do meu banco" }, _s.StudioPixUseOwn ? 1 : 0, i => { _s.StudioPixUseOwn = i == 1; BuildPix(); }), 130));
@@ -1585,7 +1499,6 @@ public sealed partial class StudioPage : ToolPageBase
             _tabPix.Children.Add(Muted("Use o QR que o seu banco gera (do aplicativo, o do Pix \"Receber\" ou o de cobrança fixa). O programa só coloca uma moldura com o nome do canal e a legenda; ele não altera nem lê o QR, e quem paga confere o nome do recebedor no banco. Escolha um QR que não expira (o dinâmico deixa de valer).", 11));
             AddPixPositionFields();
             RefreshPix();
-            BuildPixCard();
             return;
         }
 
@@ -1619,7 +1532,6 @@ public sealed partial class StudioPage : ToolPageBase
         _pixStatus.Margin = new Thickness(0, 2, 0, 4);
         _tabPix.Children.Add(_pixStatus);
         _tabPix.Children.Add(_pixPreview);
-        BuildPixCard();
         _tabPix.Children.Add(Muted("Este é o Pix estático: o dinheiro cai direto na sua conta, sem intermediário e sem taxa do MB Extreme. Em compensação o programa NÃO fica sabendo quando alguém paga (o banco é quem avisa), então não há alerta automático na tela com o nome e o valor do apoiador. Esse alerta, como nos serviços de \"live pix\", exige um provedor de pagamentos que confirme cada Pix e um servidor para avisar a transmissão; está descrito em docs/ESTUDIO-GRAVACAO-TRANSMISSAO.md.", 11));
         RefreshPix();
     }
@@ -1933,36 +1845,6 @@ public sealed partial class StudioPage : ToolPageBase
         }
     }
 
-    private void BuildReplaySettings()
-    {
-        Detach(_replayGallery);
-        _tabReplay.Children.Add(_replayGallery);
-        BuildReplayGallery();
-        _tabReplay.Children.Add(Field("Quanto tempo guardar", Chips(ReplayOptions.Select(r => r < 60 ? r + " s" : r / 60 + " min").ToList(),
-            Math.Max(0, Array.IndexOf(ReplayOptions, _s.StudioReplaySeconds)), i => _s.StudioReplaySeconds = ReplayOptions[i])));
-        var beep = new CheckBox { Content = "Tocar um aviso sonoro quando o clipe for salvo", IsChecked = _s.StudioReplayBeep, Foreground = Brush("TextBrush") };
-        beep.Click += (_, _) => _s.StudioReplayBeep = beep.IsChecked == true;
-        _tabReplay.Children.Add(Field("Aviso", beep));
-        _tabReplay.Children.Add(Muted("O replay fica só no disco enquanto o estúdio está ligado: os pedaços são apagados quando você para. Quanto maior o tempo, mais espaço em disco.", 11));
-
-        var auto = Check("Salvar os lances automaticamente (pelo som do jogo)", "Quando a torcida e a narração sobem de repente (gol, jogada decisiva), o clipe é salvo sozinho, sem apertar nada.");
-        auto.IsChecked = _s.StudioAutoClip;
-        auto.Margin = new Thickness(0, 12, 0, 4);
-        auto.Click += (_, _) => { _s.StudioAutoClip = auto.IsChecked == true; UpdateAutoClipText(); };
-        _tabReplay.Children.Add(auto);
-        _tabReplay.Children.Add(Field("Sensibilidade", Chips(new[] { "Baixa (só lances muito fortes)", "Média", "Alta (pega mais, erra mais)" }, Math.Clamp(_s.StudioAutoClipSensitivity, 0, 2), i => { _s.StudioAutoClipSensitivity = i; UpdateAutoClipText(); })));
-        int[] afters = { 3, 6, 10 };
-        _tabReplay.Children.Add(Field("Salvar depois do lance", Chips(afters.Select(a => a + " s").ToList(), Math.Max(0, Array.IndexOf(afters, _s.StudioAutoClipAfterSeconds)), i => _s.StudioAutoClipAfterSeconds = afters[i])));
-        var toast = new CheckBox { Content = "Mostrar um aviso por cima do jogo quando um clipe for salvo", IsChecked = _s.StudioClipToast, Foreground = Brush("TextBrush") };
-        toast.Click += (_, _) => _s.StudioClipToast = toast.IsChecked == true;
-        _tabReplay.Children.Add(Field("Aviso na tela", toast));
-        Detach(_autoClipState);
-        _autoClipState.Foreground = Brush("MutedBrush");
-        _tabReplay.Children.Add(_autoClipState);
-        _tabReplay.Children.Add(Muted("Como funciona: o programa compara o volume do jogo agora com o volume normal da partida. É uma estimativa pelo SOM, não uma leitura do que acontece na tela: pode salvar um momento barulhento que não era gol e deixar passar um lance silencioso. Para não perder nada, o atalho de salvar replay continua valendo. O clipe tem o tamanho do tempo guardado acima e esta opção vale na hora, mesmo com a transmissão no ar. Precisa do Replay ligado e do som do PC ativo; o seu microfone não conta.", 11));
-        UpdateAutoClipText();
-    }
-
     private void UpdateAutoClipText()
     {
         string[] levels = { "baixa", "média", "alta" };
@@ -2046,19 +1928,6 @@ public sealed partial class StudioPage : ToolPageBase
 
         _hotkeyNote.Text = "Não foi possível ativar: " + string.Join("; ", failures) + ". Escolha outra combinação.";
         _hotkeyNote.Foreground = Brush("WarnBrush");
-    }
-
-    private void BuildCompat()
-    {
-        _tabAdvanced.Children.Add(Heading("Modo compatível (sem FFmpeg)"));
-        _tabAdvanced.Children.Add(Muted("Grava a tela inteira em AVI sem instalar nada e sem áudio. Mais pesado e limitado; use só se o modo principal não funcionar no seu PC.", 11));
-        _tabAdvanced.Children.Add(Field("Quadros", Chips(AviRates.Select(r => r + " fps").ToList(), _aviRate, i => _aviRate = i)));
-        _tabAdvanced.Children.Add(Field("Tamanho", Chips(AviScales.Select(s => $"{s:0%}").ToList(), _aviScale, i => _aviScale = i)));
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        var aviStart = SmallButton("Gravar em modo compatível", (_, _) => ToggleAvi(), false);
-        aviStart.Margin = new Thickness(0);
-        row.Children.Add(aviStart);
-        _tabAdvanced.Children.Add(row);
     }
 
     // ---------------------------------------------------------------- inicialização e dados
@@ -2217,6 +2086,7 @@ public sealed partial class StudioPage : ToolPageBase
             _qualityEncoder.Children.Add(note);
         }
         _qualityEncoder.Children.Add(redo);
+        RefreshEngineList();
         BuildVertical();   // a gravação vertical lista os mesmos codificadores
     }
 
@@ -2689,7 +2559,7 @@ public sealed partial class StudioPage : ToolPageBase
         // com o estúdio ligado as configurações continuam editáveis: o que exige reiniciar aparece na barra "Aplicar agora"
         if (!running) _pending.Visibility = Visibility.Collapsed;
         RefreshMuteButtons();
-        if (_s.StudioCaptionOn && _settingsTab == 1) RefreshCaptionNow();
+        if (_s.StudioCaptionOn && _captionDetail.IsVisible) RefreshCaptionNow();
         if (_settingsTab == 3) RefreshLimiterNow();
         RefreshRecBadge();
         RefreshBigStart();

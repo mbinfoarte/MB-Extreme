@@ -167,19 +167,4 @@ public sealed partial class StudioPage
         return panel;
     }
 
-    // ---------------------------------------------------------------- opções das cenas (Gravação › Avançado)
-
-    private void BuildSceneOptions()
-    {
-        _tabAdvanced.Children.Add(Heading("Cenas"));
-        var live = Check("Trocar de cena sem reiniciar", $"Todas as cenas (até {StudioCommand.MaxLiveScenes}) ficam montadas ao mesmo tempo e a troca é na hora, sem a live sair do ar. Pesa um pouco mais no processador; em PC fraco, desligue (a troca passa a reiniciar a captura por alguns segundos).");
-        live.IsChecked = _s.StudioScenesLive;
-        live.Click += (_, _) => { _s.StudioScenesLive = live.IsChecked == true; _s.Save(); };
-        _tabAdvanced.Children.Add(live);
-        var program = Check("Mostrar a imagem \"No ar\"", "Uma cópia pequena do vídeo final ao lado da prévia, para conferir o que o público está vendo.");
-        program.IsChecked = _s.StudioProgramView;
-        program.Click += (_, _) => { _s.StudioProgramView = program.IsChecked == true; _s.Save(); };
-        _tabAdvanced.Children.Add(program);
-        _tabAdvanced.Children.Add(Muted("O vídeo vertical (Shorts) tem montagem própria: com ele ligado, trocar de cena reinicia a captura.", 11));
-    }
 }

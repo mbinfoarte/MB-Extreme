@@ -435,7 +435,6 @@ public sealed partial class StudioPage
         _s.Save();
         RebuildCameras();
         BuildChannel();
-        BuildPixCard();
         UpdateGhosts();
         RebuildScenesUi();
     }

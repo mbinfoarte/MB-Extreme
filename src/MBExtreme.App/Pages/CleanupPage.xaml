@@ -6,21 +6,40 @@
         <ScrollViewer x:Name="MainView" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="36,24,36,32">
                 <TextBlock Text="Limpeza do sistema" FontSize="30" FontWeight="SemiBold" />
-                <TextBlock Margin="0,4,0,18" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
-                           Text="Procura arquivos que o Windows e os navegadores recriam sozinhos e libera memória. Você escolhe o que apagar. Cookies, senhas, histórico e documentos nunca são tocados." />
+                <TextBlock Margin="0,4,0,4" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                           Text="Libera espaço apagando arquivos que o PC não precisa mais. Documentos, fotos, senhas e programas não são tocados (a Lixeira só é esvaziada se você marcar)." />
+                <TextBlock Margin="0,0,0,14" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                           Text="Como usar: 1) Clique em Analisar. 2) Escolha o que apagar (os recomendados já vêm marcados, ou use os botões Marcar). 3) Clique em Limpar selecionados." />
 
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="Escanear" Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
-                    <Button x:Name="FreeRamButton" Content="Liberar memória RAM" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="FreeRam_Click"
-                            ToolTip="Devolve ao Windows a memória parada dos programas abertos, sem fechar nenhum. Útil antes de um jogo pesado." />
-                    <Button x:Name="CleanButton" Content="Limpar selecionados" Style="{StaticResource PrimaryButton}"
-                            Margin="12,0,0,0" Click="CleanButton_Click" Visibility="Collapsed" />
-                    <Button x:Name="SelectAllButton" Content="Marcar todos" Style="{StaticResource GhostButton}"
-                            Margin="12,0,0,0" Click="SelectAllButton_Click" Visibility="Collapsed" />
-                    <Button x:Name="SelectNoneButton" Content="Desmarcar todos" Style="{StaticResource GhostButton}"
-                            Margin="12,0,0,0" Click="SelectNoneButton_Click" Visibility="Collapsed" />
-                </StackPanel>
-                <TextBlock x:Name="SummaryText" Margin="0,14,0,0" FontSize="15" FontWeight="SemiBold" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <WrapPanel x:Name="MarkHost" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock x:Name="SummaryText" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <TextBlock Text="liberados ao limpar" FontSize="11" HorizontalAlignment="Right" Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel x:Name="RamHost" Margin="0,12,0,0" />
+                <StackPanel x:Name="WarningHost" />
+
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="FoundText" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <CheckBox x:Name="OnlyWithBox" Content="Só o que tem algo para limpar" IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0"
+                                  Click="OnlyWithBox_Click" />
+                        <Button Content="Analisar" Style="{StaticResource GhostButton}" Click="ScanButton_Click" />
+                        <Button x:Name="CleanButton" Content="Limpar selecionados" Style="{StaticResource PrimaryButton}"
+                                Margin="10,0,0,0" Click="CleanButton_Click" IsEnabled="False" />
+                    </StackPanel>
+                </Grid>
 
                 <StackPanel x:Name="RowsHost" Margin="0,14,0,0" />
             </StackPanel>

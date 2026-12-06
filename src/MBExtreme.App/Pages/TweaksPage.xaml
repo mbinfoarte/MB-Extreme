@@ -11,13 +11,16 @@
 
                 <!-- níveis no mesmo visual das abas de cima: Básico, Avançado e Extreme marcam os ajustes; Aplicar confirma -->
                 <WrapPanel x:Name="LevelHost" />
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                    <Button Content="Aplicar" Style="{StaticResource PrimaryButton}" Click="ApplyButton_Click" Padding="22,7" />
-                    <Button Content="Desmarcar tudo" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="RecommendedButton_Click" Tag="None" />
+                <WrapPanel x:Name="MarkHost" Margin="0,8,0,0" />
+                <WrapPanel Margin="0,4,0,0">
+                    <Button Content="Aplicar alterações" Style="{StaticResource PrimaryButton}" Click="ApplyButton_Click" Padding="22,7" />
+                    <Button Content="Descartar" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="DiscardButton_Click"
+                            ToolTip="Volta as marcações para como o PC está agora, sem mudar nada" />
                     <Button Content="Restaurar originais" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="RestoreButton_Click" />
                     <Button Content="Fazer com um especialista" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="SpecialistButton_Click"
                             ToolTip="Um técnico da MB InfoArt otimiza o seu PC pelo acesso remoto (incluso nos planos anuais)" />
-                </StackPanel>
+                    <CheckBox x:Name="RestorePointBox" Content="Criar ponto de restauração antes" IsChecked="True" VerticalAlignment="Center" Margin="16,0,0,0" />
+                </WrapPanel>
                 <TextBlock x:Name="StatusText" Margin="0,12,0,0" TextWrapping="Wrap" />
 
                 <Grid Margin="0,16,0,0">
@@ -25,11 +28,14 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <WrapPanel x:Name="FilterHost" VerticalAlignment="Center" />
+                    <StackPanel>
+                        <WrapPanel x:Name="FilterHost" VerticalAlignment="Center" />
+                        <WrapPanel x:Name="ViewHost" VerticalAlignment="Center" />
+                    </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="CounterText" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold"
                                    Foreground="{StaticResource AccentBrush}" />
-                        <TextBox x:Name="SearchBox" Width="220" ToolTip="Procurar otimização pelo nome ou pelo que ela faz"
+                        <TextBox x:Name="SearchBox" Width="240" ToolTip="Pesquisar ajuste pelo nome ou pelo que ele faz"
                                  TextChanged="SearchBox_TextChanged" />
                     </StackPanel>
                 </Grid>
@@ -37,7 +43,7 @@
                 <StackPanel x:Name="RowsHost" Margin="0,18,0,0" />
 
                 <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
-                           Text="Marque os ajustes que quer e clique em Aplicar alterações. Antes de mudar qualquer coisa, o app guarda o valor original; Restaurar originais desfaz tudo o que foi aplicado por aqui." />
+                           Text="Ligue o interruptor do que quiser e clique em Aplicar alterações. Não gostou? Desligue e aplique de novo, ou use a Central Desfazer. Antes de mudar qualquer coisa, o programa guarda o valor original." />
             </StackPanel>
         </ScrollViewer>
 

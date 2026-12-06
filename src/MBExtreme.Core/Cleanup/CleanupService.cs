@@ -11,9 +11,46 @@ public sealed record CleanupCategory(
     TimeSpan? MinAge = null,
     bool DefaultSelected = true,
     string Note = "",
-    string FilePattern = "*");
+    string FilePattern = "*",
+    CleanupLevel Level = CleanupLevel.Safe,
+    string Group = CleanupGroups.System,
+    bool Permanent = false,
+    SpecialCleanup Special = SpecialCleanup.None);
 
-public sealed record CleanupItem(CleanupCategory Category, long Bytes, int Files);
+/// <summary>Selo da limpeza: Seguro, Moderado (pode atrapalhar um pouco) ou Avançado (some de vez ou demora).</summary>
+public enum CleanupLevel { Safe, Moderate, Advanced }
+
+/// <summary>Limpezas que não são só apagar arquivos de uma pasta.</summary>
+public enum SpecialCleanup { None, RecycleBin, ComponentStore, OldWindowsSetup, OldDrivers, FontCache }
+
+/// <summary>Grupos da tela Limpeza (mostrados em ordem alfabética).</summary>
+public static class CleanupGroups
+{
+    public const string Temp = "Arquivos temporários";
+    public const string Cache = "Cache";
+    public const string Drivers = "Drivers";
+    public const string Browsers = "Navegadores";
+    public const string Programs = "Programas";
+    public const string System = "Sistema";
+
+    public static IReadOnlyList<string> All { get; } = new[] { Temp, Cache, Drivers, Browsers, Programs, System };
+
+    public static string Seal(CleanupLevel level) => level switch
+    {
+        CleanupLevel.Safe => "Seguro",
+        CleanupLevel.Moderate => "Moderado",
+        _ => "Avançado",
+    };
+}
+
+/// <summary>Resultado da análise de uma categoria. Bytes &lt; 0 = o tamanho só aparece depois de limpar.</summary>
+public sealed record CleanupItem(CleanupCategory Category, long Bytes, int Files)
+{
+    public bool SizeUnknown => Bytes < 0;
+
+    /// <summary>Tem algo para limpar (ou não dá para saber antes).</summary>
+    public bool HasSomething => Files > 0 || SizeUnknown;
+}
 
 public sealed record CleanupResult(long FreedBytes, int FilesDeleted, int FilesSkipped);
 
@@ -84,6 +121,7 @@ public static class CleanupService
 
     public static CleanupItem Scan(CleanupCategory category, DateTime nowUtc)
     {
+        if (category.Special is not (SpecialCleanup.None or SpecialCleanup.FontCache)) return SpecialCleanups.Scan(category);
         long bytes = 0;
         int count = 0;
         foreach (var file in Targets(category, nowUtc))
@@ -117,6 +155,13 @@ public static class CleanupService
     }
 
     public static CleanupResult Clean(CleanupCategory category, DateTime nowUtc, CancellationToken ct = default)
+    {
+        if (category.Special != SpecialCleanup.None) return SpecialCleanups.Clean(category, nowUtc, ct);
+        return CleanFiles(category, nowUtc, ct);
+    }
+
+    /// <summary>Apaga os arquivos da categoria (os em uso ficam).</summary>
+    internal static CleanupResult CleanFiles(CleanupCategory category, DateTime nowUtc, CancellationToken ct)
     {
         long freed = 0;
         int deleted = 0, skipped = 0;

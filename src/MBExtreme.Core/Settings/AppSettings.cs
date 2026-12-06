@@ -262,6 +262,12 @@ public sealed class AppSettings
     /// <summary>Pastas que a limpeza nunca toca (escolhidas pelo usuário).</summary>
     public List<string> CleanupExcluded { get; set; } = new();
 
+    /// <summary>Pós-formatação em andamento: etapa aberta e o que estava marcado (para continuar depois de reiniciar). Vazio = nada guardado.</summary>
+    public int PostInstallStep { get; set; }
+    public List<string> PostInstallChosen { get; set; } = new();
+    public string PostInstallProfile { get; set; } = "";
+    public string PostInstallKit { get; set; } = "";
+
     /// <summary>Escala da interface (0,9 a 1,5); 1 = tamanho normal.</summary>
     public double UiScale { get; set; } = 1.0;
 

@@ -547,6 +547,39 @@
     <!-- Chip que liga e desliga (o que testar, resolução) -->
     <!-- Botões de filtro e abas pequenas: pílula mais clara e visível, com ícone fino escolhido pelo texto (ChipIconConverter)
          que acende dourado quando marcado. O Padding do botão vale para a pílula. -->
+    <!-- Interruptor (liga/desliga) das listas de ajustes: trilho amarelo quando ligado -->
+    <Style x:Key="Switch" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid Width="40" Height="22" Background="Transparent">
+                        <Border x:Name="Track" CornerRadius="11" Background="#33333A" BorderBrush="#4A4A52" BorderThickness="1" />
+                        <Ellipse x:Name="Thumb" Width="16" Height="16" Fill="#BDBDC4" HorizontalAlignment="Left" Margin="3,0,3,0" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{StaticResource AccentBrush}" />
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            <Setter TargetName="Thumb" Property="Fill" Value="#111111" />
+                            <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Track" Property="BorderBrush" Value="#99FFC400" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="ChipToggle" TargetType="ToggleButton">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="#E4E6EB" />

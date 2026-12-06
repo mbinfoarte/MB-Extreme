@@ -14,7 +14,6 @@ namespace MBExtreme.UI.Pages;
 public partial class CleanupPage : UserControl
 {
     private readonly Dictionary<CleanupItem, CheckBox> _boxes = new();
-    private CheckBox? _ramBox;
     private IReadOnlyList<CleanupItem>? _items;
     private CancellationTokenSource? _cts;
 
@@ -27,7 +26,47 @@ public partial class CleanupPage : UserControl
             MainView.Visibility = Visibility.Visible;
             BuildResults();
         };
+        BuildMarks();
+        Loaded += (_, _) => BuildRam();
     }
+
+    /// <summary>Botões Marcar: Recomendados, Seguros, Seguros + Moderados, Só avançados, Todos e Nenhum.</summary>
+    private void BuildMarks()
+    {
+        MarkHost.Children.Clear();
+        MarkHost.Children.Add(new TextBlock { Text = "Marcar:", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) });
+        foreach (var (mark, title) in CleanupSelection.Marks)
+        {
+            var button = new Button { Content = title, Style = (Style)FindResource("GhostButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 6, 6) };
+            var m = mark;
+            button.Click += (_, _) => Mark(m);
+            MarkHost.Children.Add(button);
+        }
+    }
+
+    private void Mark(CleanupMark mark)
+    {
+        if (_items is null) { SummaryText.Text = "Clique em Analisar primeiro."; return; }
+        foreach (var (item, box) in _boxes) box.IsChecked = CleanupSelection.Marked(item, mark);
+        UpdateSummary();
+    }
+
+    /// <summary>Cartão da memória RAM: quanto está em uso e o botão para liberar.</summary>
+    private void BuildRam()
+    {
+        RamHost.Children.Clear();
+        var memory = MemoryService.GetStatus();
+        var free = new Button { Content = "Liberar memória RAM", Style = (Style)FindResource("GhostButton"),
+            ToolTip = "Devolve ao Windows a memória parada dos programas abertos, sem fechar nenhum. Útil antes de um jogo pesado." };
+        free.Click += FreeRam_Click;
+        _freeRamButton = free;
+        RamHost.Children.Add(ItemRows.Row(CompactTable.Glyph("\uE950"), $"Memória RAM: {100 - memory.FreePercent:0}% em uso", Array.Empty<Border>(),
+            "O Windows já cuida da memória sozinho. Liberar ajuda antes de abrir um jogo ou programa pesado.", "", false, free));
+    }
+
+    private Button? _freeRamButton;
+
+    private void OnlyWithBox_Click(object sender, RoutedEventArgs e) => BuildResults();
 
     private static string Format(long bytes) => bytes switch
     {
@@ -74,69 +113,66 @@ public partial class CleanupPage : UserControl
 
     private void BuildResults()
     {
+        var keep = _boxes.ToDictionary(p => p.Key.Category.Id, p => p.Value.IsChecked == true);
         RowsHost.Children.Clear();
         _boxes.Clear();
-        _ramBox = null;
-        CleanButton.Visibility = Visibility.Collapsed;
-        SelectAllButton.Visibility = Visibility.Collapsed;
-        SelectNoneButton.Visibility = Visibility.Collapsed;
+        CleanButton.IsEnabled = false;
         if (_items is null)
         {
             SummaryText.Text = "";
+            FoundText.Text = "Clique em Analisar para ver o que dá para limpar.";
+            WarningHost.Children.Clear();
             return;
         }
 
-        // lista fina em colunas: cada categoria numa linha (a memória RAM primeiro), com o tamanho à direita e "Ver" nos arquivos
-        var memory = MemoryService.GetStatus();
-        _ramBox = new CheckBox { IsChecked = true };
-        _ramBox.Checked += (_, _) => UpdateSummary();
-        _ramBox.Unchecked += (_, _) => UpdateSummary();
-        var rows = new List<TableRow>
+        FoundText.Text = $"{Format(_items.Where(i => !i.SizeUnknown).Sum(i => i.Bytes))} encontrados";
+        bool onlyWith = OnlyWithBox.IsChecked == true;
+        foreach (string group in CleanupGroups.All)
         {
-            new(_ramBox, CompactTable.Glyph("\uE950"), new object[]
+            var items = _items.Where(i => i.Category.Group == group && (!onlyWith || i.HasSomething))
+                .OrderBy(i => i.Category.Level).ThenByDescending(i => i.Bytes).ToList();
+            if (items.Count == 0) continue;
+            RowsHost.Children.Add(ItemRows.GroupHeader(group, items.Count.ToString()));
+            foreach (var item in items)
             {
-                "Memória RAM", "Esvazia o cache e a memória parada dos programas abertos (eles continuam funcionando).",
-                $"{100 - memory.FreePercent:0}% em uso", "",
-            }),
-        };
-        foreach (var item in _items.OrderByDescending(i => i.Bytes))
-        {
-            var box = new CheckBox { IsChecked = item.Files > 0 && item.Category.DefaultSelected, IsEnabled = item.Files > 0 };
-            box.Checked += (_, _) => UpdateSummary();
-            box.Unchecked += (_, _) => UpdateSummary();
-            _boxes[item] = box;
-            object see = "";
-            if (item.Files > 0)
-            {
-                var button = new Button { Content = "Ver", Style = (Style)FindResource("GhostButton"), Padding = new Thickness(8, 0, 8, 1), FontSize = 11.5 };
-                System.Windows.Automation.AutomationProperties.SetName(button, "Ver os arquivos de " + item.Category.Title);
-                button.Click += (_, ev) => { ev.Handled = true; ShowPreview(item.Category); };
-                see = button;
+                var c = item.Category;
+                bool on = keep.TryGetValue(c.Id, out bool was) ? was : item.HasSomething && c.DefaultSelected;
+                var box = new CheckBox { IsChecked = on && item.HasSomething, IsEnabled = item.HasSomething };
+                box.Checked += (_, _) => UpdateSummary();
+                box.Unchecked += (_, _) => UpdateSummary();
+                _boxes[item] = box;
+
+                var seals = new List<Border> { ItemRows.Seal(CleanupGroups.Seal(c.Level), ItemRows.LevelBrush((int)c.Level)) };
+                if (c.DefaultSelected) seals.Add(ItemRows.Seal("Recomendado", "AccentBrush"));
+                if (c.MinAge is { } age) seals.Add(ItemRows.Seal(age.TotalDays >= 2 ? $"mais de {age.TotalDays:0} dias" : $"mais de {age.TotalHours:0} h", "MutedBrush"));
+
+                var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                right.Children.Add(new TextBlock
+                {
+                    Text = item.SizeUnknown ? "—" : item.HasSomething ? Format(item.Bytes) : "limpo",
+                    FontSize = 13, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right,
+                    ToolTip = item.SizeUnknown ? "O tamanho só aparece depois de limpar." : null,
+                });
+                if (item.Files > 0 && c.Special == SpecialCleanup.None)
+                {
+                    var see = new Button { Content = $"{item.Files} arquivo(s) · ver", Style = (Style)FindResource("GhostButton"), Padding = new Thickness(8, 0, 8, 1), FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
+                    System.Windows.Automation.AutomationProperties.SetName(see, "Ver os arquivos de " + c.Title);
+                    see.Click += (_, ev) => { ev.Handled = true; ShowPreview(c); };
+                    right.Children.Add(see);
+                }
+                else if (item.Files > 0)
+                    right.Children.Add(new TextBlock { Text = $"{item.Files} item(ns)", FontSize = 11, Foreground = Muted, HorizontalAlignment = HorizontalAlignment.Right });
+                RowsHost.Children.Add(ItemRows.Row(box, c.Title, seals, c.Description, c.Note, c.Permanent || c.Level == CleanupLevel.Advanced, right,
+                    opacity: item.HasSomething ? 1 : 0.6));
             }
-            string glyph = ChipIconConverter.For(item.Category.Title) is { Length: > 0 } g ? g : "\uE74D";
-            rows.Add(new TableRow(box, CompactTable.Glyph(glyph, item.Files > 0 ? "AccentBrush" : "MutedBrush"), new object[]
-            {
-                item.Category.Title,
-                item.Category.Description,
-                item.Files > 0 ? $"{Format(item.Bytes)} · {item.Files} arq." : "limpo",
-                see,
-            }, ToolTip: item.Category.Description + (item.Category.Note.Length > 0 ? "\n" + item.Category.Note : "")));
         }
-        var table = new CompactTable(new[]
-        {
-            new TableColumn("O que limpar", 230), new TableColumn("Detalhe"), new TableColumn("Tamanho", 150, HorizontalAlignment.Right), new TableColumn("", 60, HorizontalAlignment.Right),
-        });
-        table.SetRows(rows);
-        RowsHost.Children.Add(table);
         RowsHost.Children.Add(new Border { Height = 10 });
 
         RowsHost.Children.Add(UiTree.Free(_previousHost));
         _ = ShowPreviousWindowsAsync();
         RowsHost.Children.Add(BuildExclusions());
 
-        CleanButton.Visibility = Visibility.Visible;
-        SelectAllButton.Visibility = Visibility.Visible;
-        SelectNoneButton.Visibility = Visibility.Visible;
+        CleanButton.IsEnabled = true;
         UpdateSummary();
     }
 
@@ -268,76 +304,42 @@ public partial class CleanupPage : UserControl
         Child = child,
     };
 
-    private Grid RowContent(string title, string description, string size, string note, Action? preview = null)
-    {
-        var grid = new Grid { Margin = new Thickness(8, 0, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var left = new StackPanel();
-        left.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold });
-        left.Children.Add(new TextBlock
-        {
-            Text = description, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)FindResource("MutedBrush"),
-        });
-        if (note.Length > 0)
-            left.Children.Add(new TextBlock
-            {
-                Text = note, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0),
-                Foreground = (Brush)FindResource("MutedBrush"),
-            });
-        grid.Children.Add(left);
-
-        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        right.Children.Add(new TextBlock { Text = size, FontSize = 13, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right });
-        if (preview is not null)
-        {
-            var see = new Button { Content = "Ver arquivos", Style = (Style)FindResource("GhostButton"), Padding = new Thickness(8, 1, 8, 1), FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
-            System.Windows.Automation.AutomationProperties.SetName(see, "Ver os arquivos de " + title);
-            see.Click += (_, e) => { e.Handled = true; preview(); };
-            right.Children.Add(see);
-        }
-        Grid.SetColumn(right, 1);
-        grid.Children.Add(right);
-        return grid;
-    }
-
     private void UpdateSummary()
     {
-        long bytes = _boxes.Where(p => p.Value.IsChecked == true).Sum(p => p.Key.Bytes);
-        int count = _boxes.Count(p => p.Value.IsChecked == true);
-        string ram = _ramBox?.IsChecked == true ? " e a memória RAM" : "";
-        SummaryText.Text = $"Selecionado: {Format(bytes)} em {count} categoria(s){ram}.";
-    }
+        var marked = _boxes.Where(p => p.Value.IsChecked == true).Select(p => p.Key).ToList();
+        long bytes = marked.Where(i => !i.SizeUnknown).Sum(i => i.Bytes);
+        SummaryText.Text = $"{marked.Count} marcado(s) · {Format(bytes)}" + (marked.Any(i => i.SizeUnknown) ? " ou mais" : "");
 
-    private void SelectAllButton_Click(object sender, RoutedEventArgs e) => SetAll(true);
-
-    private void SelectNoneButton_Click(object sender, RoutedEventArgs e) => SetAll(false);
-
-    private void SetAll(bool value)
-    {
-        foreach (var box in _boxes.Values.Where(b => b.IsEnabled)) box.IsChecked = value;
-        if (_ramBox is not null) _ramBox.IsChecked = value;
+        // o que some de vez fica em destaque antes de limpar
+        WarningHost.Children.Clear();
+        var permanent = marked.Where(i => i.Category.Permanent).ToList();
+        if (permanent.Count == 0) return;
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = "⚠ Atenção, isto some de vez com o que está marcado:", FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("WarnBrush") });
+        foreach (var i in permanent)
+            panel.Children.Add(new TextBlock { Text = $"• {i.Category.Title}: {i.Category.Note}", FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("WarnBrush"), Margin = new Thickness(0, 2, 0, 0) });
+        WarningHost.Children.Add(new Border
+        {
+            BorderBrush = (Brush)FindResource("WarnBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 10, 0, 0), Child = panel,
+        });
     }
 
     private async void CleanButton_Click(object sender, RoutedEventArgs e)
     {
         var selected = _boxes.Where(p => p.Value.IsChecked == true).Select(p => p.Key).ToList();
-        bool ram = _ramBox?.IsChecked == true;
-        if (selected.Count == 0 && !ram)
+        if (selected.Count == 0)
         {
             SummaryText.Text = "Marque ao menos um item.";
             return;
         }
 
         MainView.Visibility = Visibility.Collapsed;
-        ProgressView.Begin("Limpando o computador", new[] { "Arquivos", "Memória" });
+        ProgressView.Begin("Limpando o computador", new[] { "Arquivos" });
 
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
         IProgress<ProgressEvent> progress = new Progress<ProgressEvent>(ProgressView.Report);
-        var allowlist = AppSettings.Load().MemoryAllowlist.ToArray();
 
         try
         {
@@ -349,7 +351,7 @@ public partial class CleanupPage : UserControl
                 {
                     token.ThrowIfCancellationRequested();
                     progress.Report(new ProgressEvent("Arquivos", 85.0 * i / Math.Max(1, selected.Count),
-                        "Limpando " + selected[i].Category.Title));
+                        $"Limpando ({i + 1} de {selected.Count}): {selected[i].Category.Title}"));
                     var r = CleanupService.Clean(selected[i].Category, DateTime.UtcNow, token);
                     MBExtreme.Core.Operations.OperationJournal.Shared.Record(
                         new MBExtreme.Core.Operations.OperationInfo("cleanup." + selected[i].Category.Title, MBExtreme.Core.Operations.OperationKind.Cleanup, "Limpeza: " + selected[i].Category.Title),
@@ -359,32 +361,15 @@ public partial class CleanupPage : UserControl
                     skipped += r.FilesSkipped;
                 }
 
-                CleanResult? memory = null;
-                XrayResult? background = null;
-                if (ram)
-                {
-                    progress.Report(new ProgressEvent("Memória", 84, "Fechando o que roda à toa em segundo plano"));
-                    try { background = MemoryXrayProbe.QuickFree(allowlist, token); }
-                    catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException) { }
-                    progress.Report(new ProgressEvent("Memória", 92, "Liberando memória RAM"));
-                    memory = MemoryService.Clean(allowlist, null, token);
-                }
-
-                progress.Report(new ProgressEvent("Memória", 100, "Concluído"));
-                return (freed, deleted, skipped, memory, background);
+                progress.Report(new ProgressEvent("Arquivos", 100, "Concluído"));
+                return (freed, deleted, skipped);
             });
 
-            long total = result.freed + (result.memory?.FreedBytes ?? 0);
+            long total = result.freed;
             AppServices.Settings.CleanupFreedTotalBytes += result.freed;
             AppServices.Settings.Save();
-            var lines = new List<string> { $"{result.deleted} arquivos apagados." };
-            if (result.skipped > 0) lines.Add($"{result.skipped} arquivos estavam em uso e foram mantidos.");
-            if (result.background is { } bg && bg.Closed + bg.ServicesStopped > 0)
-                lines.Add($"Segundo plano: {bg.Closed} programa(s) fechados e {bg.ServicesStopped} serviço(s) parados. Para ver tudo o que ocupa a RAM: Limpeza › Memória.");
-            if (result.memory is { } m)
-                lines.Add(m.StandbyPurged
-                    ? $"Memória: {Format(m.FreedBytes)} liberados e cache esvaziado."
-                    : $"Memória: {Format(m.FreedBytes)} liberados. {m.Error}");
+            var lines = new List<string> { $"{result.deleted} item(ns) limpos." };
+            if (result.skipped > 0) lines.Add($"{result.skipped} estavam em uso e foram mantidos.");
             ProgressView.Finish($"{Format(total)} liberados", true, string.Join("\n", lines));
             _items = null;
         }
@@ -400,7 +385,8 @@ public partial class CleanupPage : UserControl
 
     private async void FreeRam_Click(object sender, RoutedEventArgs e)
     {
-        FreeRamButton.IsEnabled = false;
+        if (_freeRamButton is not { } button) return;
+        button.IsEnabled = false;
         try
         {
             var allowlist = AppServices.Settings.MemoryAllowlist.ToList();
@@ -412,15 +398,15 @@ public partial class CleanupPage : UserControl
                 return MemoryService.Clean(allowlist);
             });
             double after = 100 - MemoryService.GetStatus().FreePercent;
-            FreeRamButton.Content = $"Memória: {before:0}% → {after:0}%";
+            button.Content = $"Memória: {before:0}% → {after:0}%";
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            FreeRamButton.Content = "Não foi possível liberar";
+            button.Content = "Não foi possível liberar";
         }
         finally
         {
-            FreeRamButton.IsEnabled = true;
+            button.IsEnabled = true;
         }
     }
 }

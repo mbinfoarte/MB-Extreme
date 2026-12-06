@@ -34,6 +34,50 @@ public partial class TweaksPage : UserControl
         Loaded += (_, _) => BuildRows();
         BuildFilters();
         BuildLevels();
+        BuildMarks();
+        BuildViews();
+    }
+
+    private bool _byArea = true;
+
+    /// <summary>"Marcar": Recomendados, Seguros, Moderados, Avançados, Todos e Nenhum.</summary>
+    private void BuildMarks()
+    {
+        MarkHost.Children.Clear();
+        MarkHost.Children.Add(new TextBlock { Text = "Marcar:", Foreground = (Brush)FindResource("MutedBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) });
+        foreach (var (tag, title) in new[] { ("Recommended", "Recomendados"), ("Safe", "Seguros"), ("Moderate", "Moderados"), ("Advanced", "Avançados"), ("All", "Todos"), ("None", "Nenhum") })
+        {
+            var button = new Button { Content = title, Tag = tag, Style = (Style)FindResource("GhostButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 6, 6) };
+            button.Click += RecommendedButton_Click;
+            MarkHost.Children.Add(button);
+        }
+    }
+
+    /// <summary>"Ver por": parte do Windows (Privacidade, Explorador...) ou peça do PC (CPU, GPU...).</summary>
+    private void BuildViews()
+    {
+        ViewHost.Children.Clear();
+        ViewHost.Children.Add(new TextBlock { Text = "Ver por:", Foreground = (Brush)FindResource("MutedBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 8) });
+        var chips = new List<ToggleButton>();
+        foreach (var (byArea, title) in new[] { (true, "Parte do Windows"), (false, "Peça do PC") })
+        {
+            var chip = new ToggleButton { Style = (Style)FindResource("ChipToggle"), Content = title, IsChecked = byArea == _byArea, Tag = byArea };
+            chip.Click += (_, _) =>
+            {
+                _byArea = (bool)chip.Tag;
+                foreach (var c in chips) c.IsChecked = (bool)c.Tag == _byArea;
+                ApplyFilter();
+            };
+            chips.Add(chip);
+            ViewHost.Children.Add(chip);
+        }
+    }
+
+    private void DiscardButton_Click(object sender, RoutedEventArgs e)
+    {
+        StatusText.Text = "Marcações descartadas: a lista mostra como o PC está agora.";
+        StatusText.Foreground = (Brush)FindResource("MutedBrush");
+        BuildRows();
     }
 
     /// <summary>Básico, Avançado e Extreme: botões grandes no visual das abas do módulo (ícone fino que acende dourado).</summary>
@@ -108,53 +152,39 @@ public partial class TweaksPage : UserControl
         var host = RowsHost.Children.OfType<FrameworkElement>().FirstOrDefault(e => Equals(e.Tag, "pro-note"));
         RowsHost.Children.Clear();
         if (host is not null) RowsHost.Children.Add(host);
-        var byType = visible.GroupBy(x => TweakTypes.Of(x.Tweak.Category, x.Tweak.Title + " " + x.Tweak.Description)).ToDictionary(g => g.Key, g => g.ToList());
-        foreach (var (type, title, glyph) in TweakTypes.All)
+        var groups = _byArea
+            ? TweakAreas.All.Select(a => (Key: (int)a.Area, a.Title, Items: visible.Where(x => TweakAreas.Of(x.Tweak) == a.Area).ToList()))
+            : TweakTypes.All.Select(t => (Key: (int)t.Type, t.Title, Items: visible.Where(x => TweakTypes.Of(x.Tweak.Category, x.Tweak.Title + " " + x.Tweak.Description) == t.Type).ToList()));
+        foreach (var (_, title, items) in groups)
         {
-            if (!byType.TryGetValue(type, out var items)) continue;
-            var head = new DockPanel { Margin = new Thickness(2, 14, 0, 6) };
-            head.Children.Add(new TextBlock
-            {
-                Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 15, Foreground = (Brush)FindResource("AccentBrush"),
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
-            });
-            head.Children.Add(new TextBlock
-            {
-                Text = $"{title}   ·   {items.Count(i => i.Applied == true)} de {items.Count} aplicadas", FontSize = 14, FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            RowsHost.Children.Add(head);
-            var table = new MBExtreme.UI.Controls.CompactTable(new[]
-            {
-                new MBExtreme.UI.Controls.TableColumn("Otimização", 260), new MBExtreme.UI.Controls.TableColumn("O que faz"),
-                new MBExtreme.UI.Controls.TableColumn("Risco", 100), new MBExtreme.UI.Controls.TableColumn("Situação", 130),
-            });
-            table.SetRows(items.OrderBy(i => i.Tweak.Risk).ThenBy(i => i.Tweak.Title, StringComparer.CurrentCultureIgnoreCase).Select(i => Row(i.Tweak, i.Applied)).ToList());
-            RowsHost.Children.Add(table);
+            if (items.Count == 0) continue;
+            RowsHost.Children.Add(MBExtreme.UI.Controls.ItemRows.GroupHeader(title, $"{items.Count(i => i.Applied == true)} de {items.Count} ativos"));
+            foreach (var (tweak, applied) in items.OrderBy(i => i.Tweak.Risk).ThenBy(i => i.Tweak.Title, StringComparer.CurrentCultureIgnoreCase))
+                RowsHost.Children.Add(Row(tweak, applied));
         }
         EmptyText.Visibility = visible.Count == 0 && _states.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RowsHost.Children.Add(EmptyText);
     }
 
-    private MBExtreme.UI.Controls.TableRow Row(Tweak tweak, bool? applied)
+    /// <summary>Linha do ajuste: selos, descrição, aviso, o que falta para valer e o interruptor (borda amarela = mudança ainda não aplicada).</summary>
+    private Border Row(Tweak tweak, bool? applied)
     {
-        string tip = string.Join("\n", new[]
-        {
-            tweak.Description,
-            tweak.Effect.Length > 0 ? "Efeito: " + tweak.Effect : "",
-            tweak.Warning.Length > 0 ? "Atenção: " + tweak.Warning : "",
-            tweak.Details, tweak.CompatibilityText,
-        }.Where(x => x.Length > 0));
-        string status = applied switch { true => "Aplicada", false => "Não aplicada", _ => "Sem acesso" };
-        if (tweak.RequiresRestart) status += " · reinicia";
-        return new MBExtreme.UI.Controls.TableRow(_boxes[tweak], MBExtreme.UI.Controls.CompactTable.Glyph(applied == true ? "\uE73E" : "\uE713", applied == true ? "OkBrush" : "AccentBrush"),
-            new object[]
-            {
-                tweak.Badge.Length > 0 ? $"{tweak.Title}  ★" : tweak.Title,
-                tweak.Warning.Length > 0 ? "⚠ " + tweak.Description : tweak.Description,
-                MBExtreme.UI.Controls.CompactTable.Badge(RiskText(tweak.Risk), RiskBrush(tweak.Risk)),
-                MBExtreme.UI.Controls.CompactTable.Badge(status, applied == true ? "OkBrush" : "MutedBrush"),
-            }, ToolTip: tip);
+        var box = UiTree.Free(_boxes[tweak]);
+        box.Style = (Style)FindResource("Switch");
+        System.Windows.Automation.AutomationProperties.SetName(box, tweak.Title);
+        var seals = new List<Border> { MBExtreme.UI.Controls.ItemRows.Seal(TweakAreas.RiskSeal(tweak.Risk), MBExtreme.UI.Controls.ItemRows.LevelBrush((int)tweak.Risk)) };
+        if (tweak.Recommended) seals.Add(MBExtreme.UI.Controls.ItemRows.Seal("Recomendado", "AccentBrush"));
+        if (tweak.Badge.Length > 0) seals.Add(MBExtreme.UI.Controls.ItemRows.Seal(tweak.Badge, "MutedBrush"));
+        if (applied is null) seals.Add(MBExtreme.UI.Controls.ItemRows.Seal("sem acesso", "MutedBrush"));
+        string note = tweak.Warning.Length > 0 ? "Atenção: " + tweak.Warning : tweak.Effect.Length > 0 ? "Efeito: " + tweak.Effect : "";
+        string hint = string.Join(" · ", new[] { TweakAreas.AfterText(tweak.After), tweak.CompatibilityText }.Where(x => x.Length > 0));
+        var row = MBExtreme.UI.Controls.ItemRows.Row(null, tweak.Title, seals, tweak.Description, note, tweak.Warning.Length > 0, box, hint,
+            highlighted: (box.IsChecked == true) != (applied == true));
+        row.ToolTip = tweak.Details.Length > 0 ? tweak.Details : null;
+        void Mark() => row.BorderBrush = (Brush)FindResource((box.IsChecked == true) != (applied == true) ? "AccentBrush" : "BorderBrush");
+        box.Checked += (_, _) => Mark();
+        box.Unchecked += (_, _) => Mark();
+        return row;
     }
 
     private static bool? SafeIsApplied(Tweak tweak)
@@ -340,7 +370,7 @@ public partial class TweaksPage : UserControl
                 return;
         }
 
-        await RunAsync("Aplicando ajustes", work);
+        await RunAsync("Aplicando ajustes", work, RestorePointBox.IsChecked == true && work.Any(w => w.Apply));
     }
 
     private async void RestoreButton_Click(object sender, RoutedEventArgs e)
@@ -360,7 +390,7 @@ public partial class TweaksPage : UserControl
         await RunAsync("Restaurando valores originais", work);
     }
 
-    private async Task RunAsync(string title, IReadOnlyList<TweakWork> work)
+    private async Task RunAsync(string title, IReadOnlyList<TweakWork> work, bool restorePoint = false)
     {
         MainView.Visibility = Visibility.Collapsed;
         ProgressView.Begin(title, new[] { "Ajustes" });
@@ -371,7 +401,16 @@ public partial class TweaksPage : UserControl
 
         try
         {
+            string? pointError = null;
+            if (restorePoint)
+            {
+                ((IProgress<ProgressEvent>)progress).Report(new ProgressEvent("Ajustes", 2, "Criando um ponto de restauração..."));
+                var (pointOk, error) = await Task.Run(() => MBExtreme.Core.Windows.RestorePointService.TryCreate("MB Extreme - antes das otimizações"));
+                if (!pointOk) pointError = error ?? "erro desconhecido";
+            }
             var outcomes = await Task.Run(() => TweakRunner.Run(work, progress, token));
+            bool explorer = outcomes.Any(o => o.Success && o.Tweak.After == AfterApply.Explorer);
+            if (explorer) await Task.Run(MBExtreme.Core.Windows.ExplorerRestart.Run);
             int ok = outcomes.Count(o => o.Success);
             var failed = outcomes.Where(o => !o.Success).ToList();
             bool restart = outcomes.Any(o => o.Success && o.Applied && o.Tweak.RequiresRestart);
@@ -379,6 +418,9 @@ public partial class TweaksPage : UserControl
             string summary = failed.Count == 0 ? $"{ok} ajuste(s) concluído(s)" : $"{ok} concluído(s), {failed.Count} com falha";
             var lines = failed.Take(4).Select(f => $"{f.Tweak.Title}: {f.Error}").ToList();
             if (restart) lines.Add("Reinicie o PC (ou saia e entre na conta) para concluir.");
+            if (explorer) lines.Add("O Explorer foi reiniciado para os ajustes valerem.");
+            if (outcomes.Any(o => o.Success && o.Tweak.After == AfterApply.SignOut)) lines.Add("Alguns ajustes valem depois de sair e entrar na conta.");
+            if (pointError is not null) lines.Add("O ponto de restauração não foi criado: " + pointError);
             ProgressView.Finish(summary, failed.Count == 0, string.Join("\n", lines));
         }
         catch (OperationCanceledException)

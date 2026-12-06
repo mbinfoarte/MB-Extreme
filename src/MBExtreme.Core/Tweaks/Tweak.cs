@@ -62,6 +62,18 @@ public abstract class Tweak
 
     public bool RequiresRestart { get; init; }
 
+    private AfterApply? _after;
+
+    /// <summary>O que falta para o ajuste valer: nada, reiniciar o Explorer, sair e entrar, ou reiniciar o PC.</summary>
+    public AfterApply After
+    {
+        get => _after ?? (RequiresRestart ? AfterApply.Restart : AfterApply.None);
+        init => _after = value;
+    }
+
+    /// <summary>Parte do Windows em que o ajuste mexe (Privacidade, Explorador...). Sem definir, vem de <see cref="TweakAreas"/>.</summary>
+    public TweakArea? Area { get; init; }
+
     /// <summary>Selo na tela: "Novo" (entrou nesta versão) ou "Atualizado" (mudou nesta versão). Vazio = sem selo.</summary>
     public string Badge { get; init; } = "";
 

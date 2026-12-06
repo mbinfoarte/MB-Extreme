@@ -138,6 +138,7 @@ public sealed partial class StudioPage
                 if (!CameraSource.CardModes.ContainsKey(card)) CameraSource.CardModes[card] = CardModeChoice.Find(modes, item.CardMode) ?? modes[0];
             }
 
+            panel.Children.Add(CardStatusCard(card));
             BuildCardAudio(panel, card);
         }
 

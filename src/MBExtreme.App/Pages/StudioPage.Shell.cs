@@ -20,6 +20,7 @@ public sealed partial class StudioPage
     private readonly TextBlock _previewLabel = new() { FontSize = 13, Margin = new Thickness(0, 0, 0, 6), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StackPanel _transitionColumn = new() { Width = 140, Margin = new Thickness(12, 26, 12, 0), VerticalAlignment = VerticalAlignment.Top };
     private readonly Border _verticalWrap = new() { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _badgeRecText = new() { Text = "REC", FontSize = 13, FontWeight = FontWeights.Bold };
     private Grid? _views;
     private Window? _chatWindow;
 
@@ -40,9 +41,16 @@ public sealed partial class StudioPage
         DockPanel.SetDock(title, Dock.Left);
         bar.Children.Add(title);
 
+        // REC piscando com o tempo, enquanto grava ou está no ar
         var recRow = new StackPanel { Orientation = Orientation.Horizontal };
-        recRow.Children.Add(new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = Frozen(Color.FromRgb(0xFF, 0x4D, 0x4D)), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
-        recRow.Children.Add(new TextBlock { Text = "REC", FontSize = 13, FontWeight = FontWeights.Bold, Foreground = Frozen(Color.FromRgb(0xFF, 0x6B, 0x6B)) });
+        var recDot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = Frozen(Color.FromRgb(0xFF, 0x4D, 0x4D)), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        recDot.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0.1, TimeSpan.FromMilliseconds(550))
+        {
+            AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+        });
+        recRow.Children.Add(recDot);
+        _badgeRecText.Foreground = Frozen(Color.FromRgb(0xFF, 0x6B, 0x6B));
+        recRow.Children.Add(_badgeRecText);
         _badgeRec.Background = Frozen(Color.FromRgb(0x3A, 0x12, 0x14));
         _badgeRec.Child = recRow;
         DockPanel.SetDock(_badgeRec, Dock.Left);
@@ -65,7 +73,16 @@ public sealed partial class StudioPage
     private void RefreshTopBar()
     {
         var request = _studio.IsRunning ? _studio.Session.Request : null;
-        _badgeRec.Visibility = Vis(request?.RecordFile is not null || AppServices.Recorder.IsRecording);
+        bool recording = request?.RecordFile is not null || AppServices.Recorder.IsRecording;
+        bool live = request?.Stream is not null;
+        _badgeRec.Visibility = Vis(recording || live);
+        if (_studio.IsRunning)
+        {
+            var elapsed = DateTime.Now - _studio.Session.StartedAt;
+            string what = live && recording ? "REC · AO VIVO" : live ? "AO VIVO" : "REC";
+            _badgeRecText.Text = $"{what}  {(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+        }
+        else _badgeRecText.Text = "REC";
         _badgeLive.Visibility = Vis(request?.Stream is not null);
         _timerText.Visibility = Vis(_studio.IsRunning || AppServices.Recorder.IsRecording);
     }

@@ -7,7 +7,7 @@ namespace MBExtreme.Core.Recording;
 public sealed record AudioConfig(
     bool CaptureSystem, string? OutputId, float SystemVolume,
     bool CaptureMicrophone, string? MicrophoneId, float MicrophoneVolume, VoiceEffect Voice = VoiceEffect.Off, AudioProcessing? Processing = null,
-    string? CardAudioId = null, float CardVolume = 1f)
+    string? CardAudioId = null, float CardVolume = 1f, int CardDelayMs = 0)
 {
     /// <summary>Som da placa de captura (jogo do console ou de outro PC): uma entrada a mais, junto com o som do PC e o microfone.</summary>
     public bool CaptureCard => CardAudioId is { Length: > 0 };
@@ -311,7 +311,7 @@ public sealed class StudioSession : IDisposable
             {
                 _mixer = new AudioMixer();
                 _capture = new AudioCapture(_mixer, audio.CaptureSystem, audio.OutputId, audio.SystemVolume,
-                    audio.CaptureMicrophone, audio.MicrophoneId, audio.MicrophoneVolume, audio.CardAudioId, audio.CardVolume);
+                    audio.CaptureMicrophone, audio.MicrophoneId, audio.MicrophoneVolume, audio.CardAudioId, audio.CardVolume, audio.CardDelayMs);
                 if (_capture.Microphone is { } micInput) micInput.Voice = audio.Voice;
                 SetProcessing(audio.Processing ?? AudioProcessing.Safe);
                 if (_capture.Warning is { } w) AddWarning(w);
@@ -410,6 +410,13 @@ public sealed class StudioSession : IDisposable
     }
 
     private string? _previousMessage;
+    private readonly Queue<string> _recent = new();
+
+    /// <summary>As últimas linhas do FFmpeg (já sem chaves), para saber por que a sessão caiu.</summary>
+    public IReadOnlyList<string> RecentLines
+    {
+        get { lock (_recent) return _recent.ToList(); }
+    }
 
     private void OnError(string? line, StreamTarget? target, StreamTarget? verticalTarget)
     {
@@ -417,6 +424,11 @@ public sealed class StudioSession : IDisposable
         string text = StudioCommand.MaskSecrets(line.Trim(), target, verticalTarget);
         if (_request is { } current) text = StudioCommand.MaskSecrets(text, current.ExtraStreams.Cast<StreamTarget?>().ToArray());   // as outras plataformas também
         if (SceneSwitch.IsCommandEcho(text)) return;   // eco da troca de cena: não é erro
+        lock (_recent)
+        {
+            _recent.Enqueue(text);
+            while (_recent.Count > 12) _recent.Dequeue();
+        }
         // "Error opening input files: ..." não diz qual entrada: junta com a linha de antes, que diz
         LastMessage = StudioErrors.Explain(_previousMessage, text);
         _previousMessage = text;

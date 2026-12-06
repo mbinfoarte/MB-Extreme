@@ -21,7 +21,7 @@ public sealed class AudioInput
         {
             ReadFully = true,
             DiscardOnBufferOverflow = true,
-            BufferDuration = TimeSpan.FromMilliseconds(600),
+            BufferDuration = TimeSpan.FromMilliseconds(600 + AudioDelay.MaxMs),
         };
 
         ISampleProvider samples = _buffer.ToSampleProvider();
@@ -66,6 +66,16 @@ public sealed class AudioInput
     }
 
     internal ISampleProvider Output => _meter;
+
+    /// <summary>
+    /// Atrasa esta fonte (som da placa chegando antes da imagem): põe silêncio na frente uma vez, e tudo que vier depois sai atrasado nesse tanto.
+    /// Chame antes de começar a capturar.
+    /// </summary>
+    internal void DelayBy(int milliseconds)
+    {
+        var silence = AudioDelay.SilenceBytes(SourceFormat.AverageBytesPerSecond, SourceFormat.BlockAlign, milliseconds);
+        if (silence > 0) _buffer.AddSamples(new byte[silence], 0, silence);
+    }
 
     /// <summary>Entrega o áudio capturado (no formato informado ao criar a fonte).</summary>
     public void Push(byte[] data, int count)

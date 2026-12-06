@@ -172,7 +172,12 @@ public sealed partial class StudioPage
     {
         bool running = _studio.IsRunning || AppServices.Recorder.IsRecording;
         _bigStart.Style = (Style)FindResource(running ? "GhostButton" : "PrimaryButton");
-        _bigStart.Content = running ? "■  Parar" : "●  Iniciar";
+        int destinations = 1 + _s.StudioExtraStreams.Count;
+        _bigStart.Content = running ? "■  Parar"
+            : _outStream ? (destinations > 1 ? $"●  Ir ao vivo · {destinations} destinos" : "●  Ir ao vivo")
+            : _outRecord ? "●  Gravar"
+            : _outReplay ? "●  Ligar o replay"
+            : "●  Iniciar";
         _bigStart.Foreground = running ? Brush("BadBrush") : Ink;
         _bigStart.BorderBrush = running ? Brush("BadBrush") : Yellow;
         _bigStart.ToolTip = running ? "Para a gravação e a transmissão e salva o arquivo." : "Começa o que estiver ligado logo abaixo: gravar, transmitir e replay.";

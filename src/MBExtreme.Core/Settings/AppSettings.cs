@@ -177,6 +177,9 @@ public sealed class AppSettings
     /// <summary>Dispositivo de som da placa de captura (achado pelo nome da placa; o usuário pode trocar).</summary>
     public string? StudioCardAudioId { get; set; }
 
+    /// <summary>Atraso do som da placa em milissegundos (0 a 500), para o som não chegar antes da imagem.</summary>
+    public int StudioCardAudioDelayMs { get; set; }
+
     /// <summary>Modo pronto da live e da gravação: 0 Leve, 1 Equilibrado, 2 Qualidade, 3 Ultra.</summary>
     public int StudioLiveMode { get; set; } = 1;
 
@@ -206,6 +209,14 @@ public sealed class AppSettings
 
     /// <summary>Limite de banda da transmissão em Mbps; 0 = o padrão da plataforma.</summary>
     public int StudioStreamCapMbps { get; set; }
+
+    /// <summary>Envio medido no último teste antes da live (Mbps) e quando foi; o teste repete se passou muito tempo.</summary>
+    public double StudioLastUploadMbps { get; set; }
+
+    public DateTime? StudioLastUploadAt { get; set; }
+
+    /// <summary>Testar a internet antes de entrar no ar e ajustar a taxa sozinho.</summary>
+    public bool StudioPreLiveTest { get; set; } = true;
 
     public bool StudioCameraOn { get; set; }
 

@@ -136,8 +136,16 @@ public sealed partial class StudioPage
         panel.Children.Add(Muted("Live com 2 PCs: este PC (o do jogo) só captura e manda a imagem e o som pelo cabo de rede. O outro PC monta as cenas, faz a live e a gravação. O peso da live sai daqui.", 12));
         panel.Children.Add(Muted("O que vai: a fonte do jogo e o som do Áudio do Estúdio, como estão configurados aqui. Neste PC, deixe Gravar e Transmitir desligados.", 11.5));
         var labels = new[] { "Leve · 20 Mbps", "Equilibrada · 40 Mbps", "Máxima · 80 Mbps" };
-        int q = Math.Max(0, Array.IndexOf(MbLink.Qualities, _s.StudioLinkMbps));
-        panel.Children.Add(Field("Qualidade na rede", Chips(labels, q, i => { _s.StudioLinkMbps = MbLink.Qualities[i]; _s.Save(); }), 130));
+        var qualityBox = new StackPanel();
+        void BuildQuality()
+        {
+            qualityBox.Children.Clear();
+            int q = Math.Max(0, Array.IndexOf(MbLink.Qualities, _s.StudioLinkMbps));
+            qualityBox.Children.Add(Field("Qualidade na rede", Chips(labels, q, i => { _s.StudioLinkMbps = MbLink.Qualities[i]; _s.Save(); BuildQuality(); }), 130));
+            qualityBox.Children.Add(LinkSuggestion(BuildQuality));
+        }
+        BuildQuality();
+        panel.Children.Add(qualityBox);
 
         string code = _s.StudioLinkCode ??= MbLink.NewCode();
         _s.Save();
@@ -170,6 +178,7 @@ public sealed partial class StudioPage
             _linkHost.Refused += ip => Dispatcher.InvokeAsync(() => _linkStatus.Text = $"O PC {ip} digitou um código errado.");
             _linkHost.Start();
             _linkStatus.Text = "Esperando o PC da live conectar... Código " + MbLink.ShowCode(code) + ".";
+            ShowLinkMini();
             SetStatus("MB Link ligado: este PC aparece na rede para o PC da live.", "OkBrush");
         }
         catch (System.Net.Sockets.SocketException ex)
@@ -215,6 +224,7 @@ public sealed partial class StudioPage
         bool wasSending = _linkReceiver is not null;
         _linkReceiver = null;
         _linkStatus.Text = "Desligado.";
+        CloseLinkMini();
         if (wasSending && _studio.IsRunning)
         {
             if (!_outRecord && !_outStream && !_outReplay) await Task.Run(_studio.Stop);   // só mandava para o outro PC: para tudo
@@ -225,6 +235,7 @@ public sealed partial class StudioPage
 
     private void DisposeLink()
     {
+        CloseLinkMini();
         _linkHost?.Dispose();
         _linkHost = null;
         _linkFinder?.Dispose();

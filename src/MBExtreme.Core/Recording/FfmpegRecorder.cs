@@ -185,6 +185,23 @@ public sealed class FfmpegRecorder
         return best;
     }
 
+    /// <summary>"Testar a placa": abre a placa por poucos segundos e conta os quadros. Só lê.</summary>
+    public static CaptureCardResult TestCard(string ffmpeg, string device)
+    {
+        if (!CameraOverlay.IsValidName(device) || CameraSource.IsStream(device))
+            return new CaptureCardResult(false, false, true, 0, "Escolha uma placa de captura primeiro.");
+        var mode = EnsureCardMode(ffmpeg, device);
+        try
+        {
+            var run = Shell.Run(ffmpeg, CaptureCardCheck.ProbeArgs(device));
+            return CaptureCardCheck.Analyze(run.Error + "\n" + run.Output, mode?.CardFps ?? 0);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            return new CaptureCardResult(false, false, false, 0, "Não consegui rodar o teste: " + ex.Message);
+        }
+    }
+
     /// <summary>Nomes das câmeras (dispositivos de vídeo do DirectShow) que o FFmpeg enxerga.</summary>
     public static IReadOnlyList<string> ListCameras(string ffmpeg)
     {

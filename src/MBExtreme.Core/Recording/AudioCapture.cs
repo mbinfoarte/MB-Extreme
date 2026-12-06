@@ -49,7 +49,7 @@ public sealed class AudioCapture : IDisposable
     /// <param name="outputId">Saída cujo som será capturado (nulo = padrão do Windows).</param>
     /// <param name="microphoneId">Microfone (nulo = não captura).</param>
     public AudioCapture(AudioMixer mixer, bool captureSystem, string? outputId, float systemVolume,
-        bool captureMic, string? microphoneId, float micVolume, string? cardAudioId = null, float cardVolume = 1f)
+        bool captureMic, string? microphoneId, float micVolume, string? cardAudioId = null, float cardVolume = 1f, int cardDelayMs = 0)
     {
         using var enumerator = new MMDeviceEnumerator();
         if (captureSystem)
@@ -94,6 +94,7 @@ public sealed class AudioCapture : IDisposable
                 var device = enumerator.GetDevice(cardAudioId);
                 _devices.Add(device);
                 CardSound = Attach(mixer, new WasapiCapture(device), "Som da placa de captura", cardVolume);
+                CardSound.DelayBy(cardDelayMs);
             }
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)
             {

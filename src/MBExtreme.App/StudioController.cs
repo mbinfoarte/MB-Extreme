@@ -85,6 +85,11 @@ internal sealed class StudioController
         Session.Ended += (_, _) =>
             Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (WillRecover)
+                {
+                    _ = RecoverEncoderAsync();
+                    return;
+                }
                 if (Session.EndedUnexpectedly)
                 {
                     string? last = Session.LastMessage;
@@ -96,7 +101,40 @@ internal sealed class StudioController
         Session.EncoderOverloaded += (_, _) => Application.Current?.Dispatcher.BeginInvoke(new Action(async () => await RelieveEncoderAsync()));
     }
 
-    private bool _relieving;
+    private bool _relieving, _recovering;
+    private readonly HashSet<string> _failedEncoders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A sessão caiu por causa do codificador e ainda há outro que passou no teste: o estúdio vai voltar sozinho com ele
+    /// (a tela não deve encerrar a live).
+    /// </summary>
+    public bool WillRecover => _recovering || (Session.EndedUnexpectedly && NextEncoder() is not null);
+
+    private EncoderOption? NextEncoder()
+    {
+        if (Config is not { } c || _ffmpeg is null) return null;
+        if (!EncoderFallback.LooksLikeEncoderCrash(Session.RecentLines, c.Encoder)) return null;
+        return EncoderFallback.Next(c.Encoder, AppServices.CachedEncoders ?? Array.Empty<EncoderOption>(), _failedEncoders);
+    }
+
+    /// <summary>O codificador travou no meio: volta com o próximo que funciona, sem derrubar a live por mais que alguns segundos.</summary>
+    private async Task RecoverEncoderAsync()
+    {
+        if (_recovering || Config is not { } c || NextEncoder() is not { } next) return;
+        _recovering = true;
+        try
+        {
+            _failedEncoders.Add(c.Encoder.FfmpegName);
+            Raise(EncoderFallback.Notice(c.Encoder, next), true);
+            await RestartAsync(c with { Encoder = next }, keepFailures: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            Stop();
+            Raise("O codificador travou e o reserva também não abriu: " + ex.Message, false);
+        }
+        finally { _recovering = false; }
+    }
 
     /// <summary>
     /// O codificador não deu conta por 10 s: baixa um degrau do esforço (Qualidade → Equilibrado → Rápido) e reinicia. A live volta em
@@ -145,8 +183,11 @@ internal sealed class StudioController
     /// <summary>Aviso para a tela (mensagem, deu certo).</summary>
     public event Action<string, bool>? Notice;
 
-    public async Task StartAsync(string ffmpeg, StudioConfig config)
+    public Task StartAsync(string ffmpeg, StudioConfig config) => StartAsync(ffmpeg, config, keepFailures: false);
+
+    private async Task StartAsync(string ffmpeg, StudioConfig config, bool keepFailures)
     {
+        if (!keepFailures) _failedEncoders.Clear();   // começou de novo pela tela: todos os codificadores valem outra vez
         var vertical = config.Vertical;
         var (width, height) = vertical is null
             ? StudioCommand.FitOutput(config.Source.Area.Width, config.Source.Area.Height, config.OutputHeight)
@@ -291,12 +332,14 @@ internal sealed class StudioController
     }
 
     /// <summary>Aplica uma configuração nova à sessão que está rodando: para a captura e começa de novo. A transmissão reconecta (alguns segundos fora do ar), a gravação continua num arquivo novo e o replay recomeça vazio.</summary>
-    public async Task RestartAsync(StudioConfig next)
+    public Task RestartAsync(StudioConfig next) => RestartAsync(next, keepFailures: false);
+
+    private async Task RestartAsync(StudioConfig next, bool keepFailures)
     {
         if (_ffmpeg is null) throw new InvalidOperationException("O estúdio não está ligado.");
         string ffmpeg = _ffmpeg;
         await Task.Run(Stop);
-        await StartAsync(ffmpeg, next);
+        await StartAsync(ffmpeg, next, keepFailures);
     }
 
     /// <summary>Troca a cena no ar sem reiniciar (só quando as cenas estão montadas juntas). Devolve false se não deu.</summary>

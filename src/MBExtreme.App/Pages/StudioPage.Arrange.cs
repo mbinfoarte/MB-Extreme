@@ -23,6 +23,9 @@ public sealed partial class StudioPage
     private readonly Button _layoutButton = new() { Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
     private bool _stacked;
 
+    /// <summary>Prévia pequena e fixa (cerca de 560 × 315): pesa menos e não ocupa a tela toda. A vertical fica ao lado.</summary>
+    private const double FixedPreviewHeight = 315;
+
     private static readonly string[] LayoutNames = { "Automático", "Lado a lado", "Prévia em cima" };
 
     /// <summary>Alça de arrastar: uma faixa transparente com um tracinho no meio que fica amarelo com o mouse em cima.</summary>
@@ -72,6 +75,7 @@ public sealed partial class StudioPage
         _widthGrip.DragCompleted += (_, _) => _s.Save();
         _heightGrip.DragCompleted += (_, _) => { _s.Save(); UpdateGhosts(); };
         _heightGrip.Margin = new Thickness(0, 2, 0, 6);
+        _heightGrip.Visibility = Visibility.Collapsed;   // a prévia tem tamanho fixo
         _top.Children.Add(_widthGrip);
         _top.Children.Add(_heightGrip);
         SizeChanged += (_, e) => { if (e.WidthChanged) ArrangeTop(); };
@@ -104,7 +108,7 @@ public sealed partial class StudioPage
             _previewCard.Margin = new Thickness(0);
             _widthGrip.Visibility = Visibility.Collapsed;
             _outputsGrid.Columns = 3;   // Gravar, Transmitir e Replay lado a lado, embaixo da prévia
-            _preview.MaxHeight = Math.Clamp(_s.StudioPreviewHeightStacked, 200, 1400);
+            _preview.MaxHeight = FixedPreviewHeight;
         }
         else
         {
@@ -117,7 +121,7 @@ public sealed partial class StudioPage
             _previewCard.Margin = new Thickness(0);
             _widthGrip.Visibility = Visibility.Visible;
             _outputsGrid.Columns = 1;
-            _preview.MaxHeight = Math.Clamp(_s.StudioPreviewHeight, 200, 1400);
+            _preview.MaxHeight = FixedPreviewHeight;
         }
         _top.ColumnDefinitions[2].Width = stacked ? new GridLength(0) : new GridLength(Math.Clamp(_s.StudioControlsWidth, 240, 560));
         _top.ColumnDefinitions[0].MinWidth = stacked ? 0 : 320;

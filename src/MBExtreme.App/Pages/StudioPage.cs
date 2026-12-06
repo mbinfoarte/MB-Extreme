@@ -209,6 +209,7 @@ public sealed partial class StudioPage : ToolPageBase
             }));
             string mode = CardName() is { } c && CameraSource.CardModes.TryGetValue(c, out var m) ? m.CardTitle : "o melhor modo que a placa oferecer";
             _cardPanel.Children.Add(Muted($"Imagem: {mode}.", 11));
+            if (CardName() is { } name) _cardPanel.Children.Add(CardStatusCard(name));
             BuildCardAudio();
         }
         var again = SmallButton("Procurar de novo", async (_, _) => await RefreshCardsAsync());
@@ -247,6 +248,7 @@ public sealed partial class StudioPage : ToolPageBase
         target.Children.Add(Muted(selected > 0
             ? "Entra na live junto com o som do PC e o seu microfone. Se o nome não for o da sua placa, escolha outro acima."
             : "Não achei o som da placa pelo nome. Escolha acima o dispositivo de som dela (às vezes aparece como \"Digital Audio Interface\").", 11));
+        if (selected > 0) BuildCardAudioDelay(target);
     }
 
     /// <summary>A placa como origem: tamanho pelo modo lido (padrão Full HD).</summary>
@@ -475,6 +477,8 @@ public sealed partial class StudioPage : ToolPageBase
         _saveReplay.Margin = new Thickness(0, 0, 0, 12);
         _saveReplay.HorizontalAlignment = HorizontalAlignment.Stretch;
         column.Children.Add(_saveReplay);
+        Detach(_healthPanel);
+        column.Children.Add(_healthPanel.Child is null ? BuildHealthPanel() : _healthPanel);
         Detach(_statsCard);
         column.Children.Add(_statsCard);
         _controlsColumn = column;
@@ -591,6 +595,7 @@ public sealed partial class StudioPage : ToolPageBase
         Paint(_tileStream, _outStream);
         Paint(_tileReplay, _outReplay);
         RefreshReplayTop();
+        RefreshBigStart();
     }
 
     // ---- origem com pré-visualização
@@ -609,7 +614,7 @@ public sealed partial class StudioPage : ToolPageBase
         _top.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _top.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        _preview.MaxHeight = Math.Clamp(_s.StudioPreviewHeight, 200, 1400);
+        _preview.MaxHeight = FixedPreviewHeight;
         _previewNote.Foreground = Brush("MutedBrush");
         _previewNote.FontSize = 11;
         _previewHost.Children.Add(_preview);
@@ -1697,8 +1702,8 @@ public sealed partial class StudioPage : ToolPageBase
         _tabStream.Children.Add(ModeCards(live: true));
         // live com 2 PCs: atalho visível aqui na Live (o mesmo de Overlays › Chat e extras)
         var linkRow = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        linkRow.Children.Add(SmallButton(_linkHost is null ? "Live com 2 PCs: enviar este PC para outro (MB Link)" : "MB Link ligado: ver o envio", (_, _) => OpenLinkSender()));
-        linkRow.Children.Add(new TextBlock { Text = "  No PC da live: Cenas › + Adicionar fonte › PC na rede.", FontSize = 11.5, Foreground = Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center });
+        linkRow.Children.Add(SmallButton(_linkHost is null ? "Live com 2 PCs (MB Link)" : "MB Link ligado: ver o envio", (_, _) => OpenLinkChooser()));
+        linkRow.Children.Add(new TextBlock { Text = "  Um PC roda o jogo, o outro faz a live.", FontSize = 11.5, Foreground = Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center });
         _tabStream.Children.Add(linkRow);
         int keepStream = _tabStream.Children.Count;
 
@@ -1727,6 +1732,9 @@ public sealed partial class StudioPage : ToolPageBase
         useFit.Visibility = Vis(_fitMbps > 0);
         measure.Children.Add(useFit);
         _tabStream.Children.Add(Field("", measure));
+        var preTest = new CheckBox { Content = "Testar a internet antes de entrar no ar e ajustar a taxa sozinho", IsChecked = _s.StudioPreLiveTest, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 2, 0, 4) };
+        preTest.Click += (_, _) => { _s.StudioPreLiveTest = preTest.IsChecked == true; _s.Save(); };
+        _tabStream.Children.Add(Field("", preTest));
         _uploadResult.Foreground = Brush("MutedBrush");
         _tabStream.Children.Add(Field("", _uploadResult));
 
@@ -1794,6 +1802,33 @@ public sealed partial class StudioPage : ToolPageBase
         foreach (string note in plan.Notes) text.Append('\n').Append("• ").Append(note);
         _planText.Text = text.ToString();
         _planText.Foreground = Brush(plan.Notes.Count > 0 ? "WarnBrush" : "TextBrush");
+    }
+
+    /// <summary>Antes de entrar no ar: mede o envio (se o último teste for antigo) e ajusta o limite da taxa para a internet aguentar.</summary>
+    private async Task PreLiveTestAsync()
+    {
+        if (PreLiveTest.NeedsTest(_s.StudioLastUploadAt, DateTime.Now))
+        {
+            SetStatus("Testando a internet antes de entrar no ar (alguns segundos)...");
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+                if (await UploadTest.RunAsync(http, 5, CancellationToken.None) is { } measured && measured > 0)
+                {
+                    _s.StudioLastUploadMbps = measured;
+                    _s.StudioLastUploadAt = DateTime.Now;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
+        }
+        if (_s.StudioLastUploadMbps <= 0) return;   // não deu para medir: segue com a taxa escolhida
+        var spec = PlatformSpecs.For(CurrentService());
+        int previous = _s.StudioStreamCapMbps;
+        int cap = PreLiveTest.ChooseCap(_s.StudioLastUploadMbps, _s.StudioAudioKbps, previous, spec.MaxVideoKbps / 1000);
+        _s.StudioStreamCapMbps = cap;
+        _s.Save();
+        UpdatePlan();
+        SetStatus(PreLiveTest.Message(_s.StudioLastUploadMbps, cap, previous), "OkBrush");
     }
 
     private async Task MeasureUploadAsync()
@@ -2141,6 +2176,7 @@ public sealed partial class StudioPage : ToolPageBase
 
         // a janela escolhida pode ter mudado de lugar ou fechado desde a lista
         if (_sourceTab == 1 && !await RefreshChosenWindowAsync()) return;
+        if (_outStream && _s.StudioPreLiveTest) await PreLiveTestAsync();
 
         var (config, error) = BuildConfig(write: true);
         if (config is null)
@@ -2342,7 +2378,7 @@ public sealed partial class StudioPage : ToolPageBase
             string? outputId = _outputs.Selected > 0 && _outputs.Selected - 1 < _outList.Count ? _outList[_outputs.Selected - 1].Id : null;
             string? micId = _mics.Selected > 0 && _mics.Selected - 1 < _micList.Count ? _micList[_mics.Selected - 1].Id : null;
             audio = new AudioConfig(_s.StudioSystemAudio, outputId, (float)_s.StudioSystemVolume, _s.StudioMicAudio, micId, (float)_s.StudioMicVolume, (VoiceEffect)Math.Clamp(_s.StudioVoiceEffect, 0, 2), CurrentAudioProcessing(),
-                cardAudio);
+                cardAudio, CardDelayMs: AudioDelay.Clamp(_s.StudioCardAudioDelayMs));
         }
 
         // ---- qualidade da gravação vertical (redes sociais): codificador, quadros, taxa ou qualidade constante próprios
@@ -2562,6 +2598,7 @@ public sealed partial class StudioPage : ToolPageBase
         if (_s.StudioCaptionOn && _captionDetail.IsVisible) RefreshCaptionNow();
         if (_settingsTab == 3) RefreshLimiterNow();
         RefreshRecBadge();
+        RefreshHealthPanel();
         RefreshBigStart();
         RebuildScenesUi();
         _live.Visibility = Vis(_studio.IsRunning);
@@ -2591,7 +2628,7 @@ public sealed partial class StudioPage : ToolPageBase
         RefreshInfoLine();
         if (++_tickCount % 2 == 0) UpdatePending();
         var session = _studio.Session;
-        if (session.EndedUnexpectedly)
+        if (session.EndedUnexpectedly && !_studio.WillRecover)
         {
             string? last = session.LastMessage;
             _studio.Stop();
@@ -2609,6 +2646,7 @@ public sealed partial class StudioPage : ToolPageBase
             if (p.DroppedFrames > 0) text += $" · {p.DroppedFrames} quadros perdidos";
             if (session.Request?.Stream is { } stream) text = (session.StreamDropped ? "⚠ Transmissão com problema · " : $"● AO VIVO em {stream.DisplayName} · ") + text;
             _liveText.Text = text;
+            RefreshHealthPanel();
             _liveNet.Text = $"Internet agora: ↑ {_rate.Up:0.0} Mbps enviando · ↓ {_rate.Down:0.0} Mbps recebendo" +
                             (session.Request?.Stream is null ? "" : $" · a transmissão usa cerca de {p.BitrateKbps / 1000:0.0} Mbps do envio");
             if (session.Request?.Stream is not null)

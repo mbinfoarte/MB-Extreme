@@ -69,7 +69,9 @@ internal sealed class LicenseManager
 
     /// <summary>Texto curto para o menu lateral.</summary>
     public string Summary => Status.IsValid
-        ? (FeaturePolicy.Rank(Status.Plan) > 0 ? (Status.Payload?.Status == "trialing" ? "teste grátis do plano " : "Plano ") + FeaturePolicy.Title(Status.Plan) : "Plano gratuito")
+        ? (IsKeyLicense && FeaturePolicy.Rank(Status.Plan) > 0
+            ? (Status.Payload?.Status == "trialing" ? "Teste grátis por chave · plano " : "Plano ") + FeaturePolicy.Title(Status.Plan) + (Status.DaysLeft(DateTimeOffset.UtcNow) is { } d ? $" · {(d == 1 ? "falta 1 dia" : $"faltam {d} dias")}" : "")
+            : FeaturePolicy.Rank(Status.Plan) > 0 ? (Status.Payload?.Status == "trialing" ? "teste grátis do plano " : "Plano ") + FeaturePolicy.Title(Status.Plan) : "Plano gratuito")
         : Config.Enforce ? "Sem licença" : "Beta aberto";
 
     private DeviceInfo? _deviceInfo;
@@ -181,7 +183,8 @@ internal sealed class LicenseManager
 
             Accept(result.License);
             LastNotice = null;
-            return (true, $"Ativado: {Summary}.");
+            string linked = await LinkStoredKeyAsync(token);
+            return (true, $"Ativado: {Summary}.{linked}");
         }
         catch (LicenseNetworkException ex)
         {
@@ -211,10 +214,50 @@ internal sealed class LicenseManager
                 return (false, "A licença recebida não é autêntica para este programa.", false);
             Accept(result.License);
             LastNotice = null;
-            return (true, $"Ativado: {Summary}.", false);
+            string linked = await LinkStoredKeyAsync(token);
+            return (true, $"Ativado: {Summary}.{linked}", false);
         }
         catch (LicenseNetworkException ex) { return (false, ex.Message, false); }
         catch (OperationCanceledException) { return (false, "Login cancelado.", false); }
+    }
+
+    /// <summary>PC ativado só com a chave (sem conta), ex.: o teste de 7 dias que o técnico deixa no PC do cliente.</summary>
+    public bool IsKeyLicense => Status.Payload?.IsKey == true;
+
+    /// <summary>Ativa este PC só com a chave, sem conta. A chave fica guardada (protegida) para ir para a conta quando a pessoa entrar.</summary>
+    public async Task<(bool Ok, string Message)> ActivateKeyAsync(string key, CancellationToken token = default)
+    {
+        var client = Client();
+        if (client is null) return (false, "O servidor de licenças não está configurado.");
+        if (LicenseClient.NormalizeKey(key).Length < 8) return (false, "Digite a chave completa (ex.: MBXT-XXXX-XXXX-XXXX-XXXX).");
+        try
+        {
+            var result = await client.ActivateKeyAsync(_deviceId, DeviceIdentity.FriendlyName(), key, token, Device);
+            if (result.State != PollState.Approved || result.License is null) return (false, result.Message ?? "A chave não foi aceita.");
+            var check = LicenseVerifier.Evaluate(result.License, Config.PublicKey, _deviceId, DateTimeOffset.UtcNow);
+            if (check.State is LicenseState.Invalid or LicenseState.WrongDevice)
+                return (false, "A licença recebida não é autêntica para este programa.");
+            Accept(result.License);
+            try { AppServices.Settings.LicenseKeyProtected = SecretStore.Protect(LicenseClient.NormalizeKey(key)); AppServices.Settings.Save(); }
+            catch (System.Security.Cryptography.CryptographicException) { }
+            LastNotice = null;
+            return (true, $"PC ativado com a chave: {Summary}.");
+        }
+        catch (LicenseNetworkException ex) { return (false, ex.Message); }
+        catch (OperationCanceledException) { return (false, "Cancelado."); }
+    }
+
+    /// <summary>
+    /// Entrou com a conta num PC que estava ativado por chave: leva a chave para a conta (os dias que faltam continuam). Devolve um
+    /// aviso para juntar à mensagem do login, ou vazio.
+    /// </summary>
+    private async Task<string> LinkStoredKeyAsync(CancellationToken token)
+    {
+        string? key = SecretStore.Unprotect(AppServices.Settings.LicenseKeyProtected);
+        if (key is null || IsKeyLicense || _tokens.Count == 0) return "";
+        var (ok, _) = await ClaimKeyAsync(key, token);
+        if (ok) { AppServices.Settings.LicenseKeyProtected = null; AppServices.Settings.Save(); return " A chave deste PC foi levada para a sua conta."; }
+        return "";
     }
 
     /// <summary>Chave de licença (MBXT-XXXX-XXXX-XXXX-XXXX) comprada ou recebida: vincula à conta e troca a licença deste PC.</summary>
@@ -222,7 +265,7 @@ internal sealed class LicenseManager
     {
         var client = Client();
         if (client is null) return (false, "O servidor de licenças não está configurado.");
-        if (_tokens.Count == 0) return (false, "Entre na sua conta antes de usar a chave.");
+        if (_tokens.Count == 0 || IsKeyLicense) return await ActivateKeyAsync(key, token);   // sem conta: ativa só este PC com a chave
         if (LicenseClient.NormalizeKey(key).Length < 8) return (false, "Digite a chave completa (ex.: MBXT-XXXX-XXXX-XXXX-XXXX).");
         try
         {

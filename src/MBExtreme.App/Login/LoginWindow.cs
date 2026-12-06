@@ -214,8 +214,39 @@ internal sealed class LoginWindow : Window
             await ActivateAsync();
         }));
         _body.Children.Add(Link("Não tem conta?", "Criar conta grátis", ShowSignUp));
+        _body.Children.Add(Link("Recebeu do técnico?", "Tenho uma chave (serial)", ShowKey));
         _body.Children.Add(SkipLink());
         Loaded += (_, _) => (email.Text.Length == 0 ? (Control)email : pass).Focus();
+    }
+
+    /// <summary>
+    /// "Tenho uma chave": ativa este PC só com a chave, sem conta (o técnico deixa o PC do cliente com o teste de 7 dias).
+    /// Depois o cliente entra com a conta dele e a chave vai junto.
+    /// </summary>
+    private void ShowKey()
+    {
+        Head("Ativar com uma chave", "Sem conta: este PC fica ativado só com a chave (ex.: o teste de 7 dias que o técnico passou).");
+        var key = Field();
+        key.CharacterCasing = CharacterCasing.Upper;
+        key.FontFamily = new FontFamily("Consolas");
+        key.FontSize = 16;
+        key.MaxLength = 32;
+        _body.Children.Add(Label("Chave (MBXT-XXXX-XXXX-XXXX-XXXX)"));
+        _body.Children.Add(key);
+        _body.Children.Add(Primary("Ativar este PC", async () =>
+        {
+            if (key.Text.Trim().Length < 8) { Error("Digite ou cole a chave completa."); return; }
+            var (ok, message) = await AppServices.License.ActivateKeyAsync(key.Text, Token());
+            if (ok) { Success = true; ShowDone(message.Replace("PC ativado com a chave: ", "")); return; }
+            Error(message);
+        }));
+        _body.Children.Add(new TextBlock
+        {
+            Text = "Quando o teste acabar, é só entrar com a sua conta para continuar: os dias que faltam vão junto.", FontSize = 11.5,
+            Foreground = Res("MutedBrush"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 8),
+        });
+        _body.Children.Add(Link("", "Voltar", ShowSignIn));
+        Dispatcher.BeginInvoke(new Action(() => key.Focus()), System.Windows.Threading.DispatcherPriority.Input);
     }
 
     private void ShowSignUp()

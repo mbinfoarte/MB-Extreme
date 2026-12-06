@@ -115,6 +115,9 @@ public sealed class AppSettings
     /// <summary>Último momento em que o app rodou (detecta relógio voltado para trás).</summary>
     public long LicenseLastSeenUtcTicks { get; set; }
 
+    /// <summary>Chave usada para ativar este PC sem conta (protegida pelo Windows): ao entrar com a conta, ela vai para a conta.</summary>
+    public string? LicenseKeyProtected { get; set; }
+
     // ---- Desligamento programado pelo MB Extreme (para o app lembrar depois de fechar)
     public long ScheduledShutdownUtcTicks { get; set; }
 

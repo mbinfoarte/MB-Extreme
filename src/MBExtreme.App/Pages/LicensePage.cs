@@ -24,6 +24,8 @@ public sealed class LicensePage : ToolPageBase
     private readonly TextBox _licenseKey = new() { FontFamily = new FontFamily("Consolas"), FontSize = 16, MaxLength = 32, Padding = new Thickness(10, 7, 10, 7), CharacterCasing = CharacterCasing.Upper, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _keyResult = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private Border? _keyCard;
+    private readonly Border _keyBanner = new() { Visibility = Visibility.Collapsed };
+    private readonly TextBlock _keyBannerText = new();
 
     public LicensePage() : base("Conta e licença", "Seu perfil, o plano deste computador e onde gerenciar a assinatura.")
     {
@@ -91,7 +93,10 @@ public sealed class LicensePage : ToolPageBase
         _plan.Content = BuildPlan();
         _computer.Content = BuildComputer();
         _extras.Content = BuildExtras();
-        if (_keyCard is not null) _keyCard.Visibility = SignedIn ? Visibility.Visible : Visibility.Collapsed;
+        // a chave vale com ou sem conta: sem conta, ativa só este PC (o teste que o técnico deixa no PC do cliente)
+        if (_keyCard is not null) _keyCard.Visibility = Visibility.Visible;
+        _keyBanner.Visibility = _license.IsKeyLicense ? Visibility.Visible : Visibility.Collapsed;
+        _keyBannerText.Text = _license.Summary + ". Para continuar depois do teste, entre com a sua conta: os dias que faltam continuam valendo.";
     }
 
     // ---------------------------------------------------------------- chave de licença
@@ -101,7 +106,24 @@ public sealed class LicensePage : ToolPageBase
     {
         var panel = new StackPanel();
         panel.Children.Add(Label("TENHO UMA CHAVE DE LICENÇA"));
-        panel.Children.Add(Muted("Comprou na loja, ganhou de presente ou recebeu do suporte? Digite a chave aqui: ela fica ligada à sua conta e o plano é liberado neste PC na hora.", 12.5));
+        panel.Children.Add(Muted("Recebeu uma chave do técnico, da loja ou do suporte? Digite aqui. Sem conta, ela ativa só este PC (ex.: teste de 7 dias). Com conta, ela fica na sua conta.", 12.5));
+        // PC ativado só com a chave: o aviso do teste e o convite para entrar com a conta
+        var bannerStack = new StackPanel();
+        _keyBannerText.FontSize = 13;
+        _keyBannerText.FontWeight = FontWeights.SemiBold;
+        _keyBannerText.TextWrapping = TextWrapping.Wrap;
+        bannerStack.Children.Add(_keyBannerText);
+        var signIn = ActionButton("Entrar com a minha conta", () => { if (MBExtreme.UI.Login.LoginWindow.Prompt(Window.GetWindow(this))) { Render(); MainWindow.Current?.UpdateFooter(); } }, true);
+        signIn.Margin = new Thickness(0, 8, 0, 0);
+        signIn.HorizontalAlignment = HorizontalAlignment.Left;
+        bannerStack.Children.Add(signIn);
+        _keyBanner.Child = bannerStack;
+        _keyBanner.Padding = new Thickness(14, 10, 14, 10);
+        _keyBanner.Margin = new Thickness(0, 10, 0, 0);
+        _keyBanner.CornerRadius = new CornerRadius(10);
+        _keyBanner.BorderThickness = new Thickness(1);
+        _keyBanner.BorderBrush = Brush("AccentBrush");
+        panel.Children.Add(_keyBanner);
 
         var row = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 420 });

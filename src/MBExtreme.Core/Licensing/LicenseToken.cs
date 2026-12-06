@@ -10,8 +10,11 @@ public sealed record LicensePayload
 {
     [JsonPropertyName("v")] public int Version { get; init; } = 1;
 
-    /// <summary>Identificador da conta.</summary>
+    /// <summary>Identificador da conta ("key:..." quando o PC foi ativado só com a chave, sem conta).</summary>
     [JsonPropertyName("sub")] public string Subject { get; init; } = "";
+
+    /// <summary>Ativado só com a chave (teste do técnico), sem conta.</summary>
+    [JsonIgnore] public bool IsKey => Subject.StartsWith("key:", StringComparison.Ordinal);
 
     [JsonPropertyName("email")] public string Email { get; init; } = "";
 

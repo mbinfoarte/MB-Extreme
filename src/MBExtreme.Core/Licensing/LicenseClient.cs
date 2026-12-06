@@ -85,6 +85,24 @@ public sealed class LicenseClient
         return new PollResult(PollState.Denied, null, message ?? $"O servidor recusou ({(int)response.StatusCode}).");
     }
 
+    /// <summary>Ativa este PC só com a chave (sem conta): o técnico usa no PC do cliente (ex.: teste de 7 dias).</summary>
+    public async Task<PollResult> ActivateKeyAsync(string deviceId, string deviceName, string key, CancellationToken token, DeviceInfo? info = null)
+    {
+        var response = await PostAsync("/v1/key/activate", new { deviceId, deviceName, key = NormalizeKey(key), info }, token);
+        string? license = null, message = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+            license = doc.RootElement.TryGetProperty("license", out var l) ? l.GetString() : null;
+            message = doc.RootElement.TryGetProperty("message", out var m) ? m.GetString() : null;
+        }
+        catch (JsonException) { throw new LicenseNetworkException("Resposta inválida do servidor."); }
+        if (response.IsSuccessStatusCode && license is not null) return new PollResult(PollState.Approved, license, null);
+        if (response.StatusCode == HttpStatusCode.NotFound && message is null) throw new LicenseNetworkException("O servidor ainda não tem a ativação por chave. Atualize o MB Extreme.");
+        if (response.StatusCode == HttpStatusCode.TooManyRequests) return new PollResult(PollState.Denied, null, message ?? "Muitas tentativas. Aguarde alguns minutos.");
+        return new PollResult(PollState.Denied, null, message ?? $"O servidor recusou ({(int)response.StatusCode}).");
+    }
+
     /// <summary>Chave em maiúsculas, sem espaços; hífens trocados de lugar ou ausentes viram MBXT-XXXX-XXXX-XXXX-XXXX.</summary>
     public static string NormalizeKey(string key)
     {

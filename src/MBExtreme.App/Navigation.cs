@@ -132,7 +132,7 @@ internal static class NavigationMap
         {
             new("home", "Painel", "\uE80F"),
             new("bench", "Benchmark", "\uE9D9"),
-            new("gamelibrary", "Biblioteca de Jogos", "\uE7FC"),
+            new("hub-games", "Biblioteca de Jogos", "\uE7FC"),
             new("netcenter", "Central de Rede", "\uE968"),
             new("hub-control", "Controle", "\uE7FC"),
             new("hub-disks", "Discos", "\uEDA2"),
@@ -206,7 +206,11 @@ internal static class NavigationMap
         ["hub-seguranca"] = new[] { ("Proteção do Windows", "security"), ("Pontos de restauração", "restorepoints"), ("Central Desfazer", "undo") },
         ["hub-format"] = new[] { ("Pós-Formatação", "postinstall"), ("Criar ISO", "iso-create"), ("Reinstalar sem pendrive", "reinstall"), ("Backup para formatar", "formatbackup") },
         ["hub-sobre"] = new[] { ("Sobre", "about"), ("Sugestões", "suggest") },
-        ["hub-fps"] = new[] { ("Gargalos", "bottleneck"), ("Medidor de FPS", "gamefps") },
+        // Biblioteca de Jogos: Início primeiro e as abas na ordem do uso; dentro de Desempenho e Ajustes, ordem alfabética.
+        // As telas continuam também nos grupos Otimizar e Testes e hardware do Painel, para quem procura por lá.
+        ["hub-games"] = new[] { ("Início", "games-home"), ("Meus jogos", "gamelibrary"), ("Modo Jogo", "gameboost"), ("Desempenho", "hub-games-perf"), ("Ajustes", "hub-games-tune") },
+        ["hub-games-perf"] = new[] { ("Medir FPS", "gamefps"), ("Monitor de gargalos", "bottleneck"), ("Painel de FPS", "fps") },
+        ["hub-games-tune"] = new[] { ("Ajustes para jogos", "tweaks-game"), ("Assistente de jogo", "gameadvisor"), ("Diagnóstico de latência", "latency"), ("Jogos e energia", "gamesettings") },
     };
 
     /// <summary>
@@ -235,6 +239,9 @@ internal static class NavigationMap
         ["postinstall"] = ("\uE896", "Windows novo pronto"), ["iso-create"] = ("\uE958", "a sua ISO do Windows"), ["reinstall"] = ("\uE777", "instalar pelo próprio disco"), ["formatbackup"] = ("\uE74E", "drivers e Wi-Fi"),
         ["support"] = ("\uE716", "acesso remoto"), ["service"] = ("\uE90F", "empresas e visitas"), ["admin-site"] = ("\uE774", "painel do site"), ["admin-live"] = ("\uE8F2", "quem pediu ajuda"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
         ["bottleneck"] = ("\uE9D9", "o que segura o FPS"), ["gamefps"] = ("\uE7FC", "FPS e 1% low"),
+        ["games-home"] = ("\uE80F", "último jogo e atalhos"), ["gamelibrary"] = ("\uE7FC", "seus jogos instalados"), ["gameboost"] = ("\uE945", "prepara o PC para jogar"),
+        ["hub-games-perf"] = ("\uE9D9", "FPS e gargalos"), ["hub-games-tune"] = ("\uE713", "ajustes do Windows para jogos"), ["fps"] = ("\uE7F4", "FPS por cima do jogo"),
+        ["tweaks-game"] = ("\uE713", "prioridade e energia"), ["gameadvisor"] = ("\uE770", "o ideal para o seu PC"), ["latency"] = ("\uE9D9", "micro-travadas"), ["gamesettings"] = ("\uE713", "Modo de Jogo e GPU"),
     };
 
     /// <summary>

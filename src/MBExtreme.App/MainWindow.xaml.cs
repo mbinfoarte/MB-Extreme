@@ -752,6 +752,7 @@ public partial class MainWindow : Window
         "latency" => new LatencyPage(),
         "gameboost" => new GameBoostPage(),
         "gamelibrary" => new GameLibraryPage(),
+        "games-home" => new GamesHomePage(),
         "bottleneck" => new BottleneckPage(),
         "gameadvisor" => new GameAdvisorPage(),
         "wifi" => new WifiPage(),

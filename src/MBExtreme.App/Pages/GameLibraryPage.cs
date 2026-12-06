@@ -28,6 +28,28 @@ public sealed partial class GameLibraryPage : ToolPageBase
     private readonly Dictionary<string, SteamStoreInfo?> _storeInfo = new();
     private IReadOnlyList<InstalledGame> _games = Array.Empty<InstalledGame>();
     private InstalledGame? _selected;
+
+    // pedido da aba Início: abrir (e talvez jogar) um jogo assim que a lista carregar
+    private static string? _pendingOpen;
+    private static bool _pendingPlay;
+
+    /// <summary>A aba Início pede para abrir um jogo (e, com <paramref name="play"/>, já jogar com o Modo Jogo).</summary>
+    internal static void RequestOpen(string gameId, bool play)
+    {
+        _pendingOpen = gameId;
+        _pendingPlay = play;
+    }
+
+    private void OpenPending()
+    {
+        if (_pendingOpen is not { } id) return;
+        bool play = _pendingPlay;
+        _pendingOpen = null;
+        _pendingPlay = false;
+        if (_games.FirstOrDefault(g => g.Id == id) is not { } game) return;
+        Select(game, true);
+        if (play) Play(game);
+    }
     private GpuMaker _maker = GpuMaker.Unknown;
     private int _tier = 2;
     private string _steamPath = "";
@@ -170,6 +192,7 @@ public sealed partial class GameLibraryPage : ToolPageBase
             }
             SetStatus(_games.Count == 0 ? "Nenhum jogo encontrado. Use Adicionar jogo ou programa." : $"{_games.Count} item(ns) encontrado(s).", _games.Count == 0 ? "WarnBrush" : "OkBrush");
             RenderGrid();
+            OpenPending();
             // perfis publicados no painel do administrador: busca os mais novos e avisa quais jogos daqui têm um pronto
             try
             {

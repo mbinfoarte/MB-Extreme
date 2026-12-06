@@ -13,6 +13,8 @@ public sealed class GameBoostPage : ToolPageBase
     private readonly StackPanel _apps = new();
     private readonly StackPanel _running = new();
     private readonly Button _toggle;
+    private readonly WrapPanel _presets = new();
+    private readonly CheckBox _planBox, _memoryBox, _smartBox, _windowsBox, _servicesBox;
 
     public GameBoostPage() : base("Modo Jogo",
         "Quando um jogo da sua lista abre, o MB Extreme troca para o plano de energia de alto desempenho, pede para fechar os programas pesados que você escolher (sem forçar), tira o jogo do modo de eficiência do Windows, sobe a prioridade dele e, se quiser, libera RAM. Ao fechar o jogo, o plano de energia volta ao que era.")
@@ -21,15 +23,18 @@ public sealed class GameBoostPage : ToolPageBase
         AddButton("Atualizar listas", (_, _) => Build(), false);
 
         Body.Children.Add(_status);
+        Body.Children.Add(Heading("Modo"));
+        Body.Children.Add(Muted("Escolha um modo. Ele liga quando um jogo da biblioteca abre e se desfaz quando o jogo fecha. As opções abaixo mostram o que cada um faz.", 11.5));
+        Body.Children.Add(_presets);
         Body.Children.Add(Heading("Opções"));
         Body.Children.Add(OptionBox("Ativar sozinho quando um jogo da lista abrir", AppServices.Boost.Settings.BoostAuto, v => AppServices.Boost.SetAuto(v)));
-        Body.Children.Add(OptionBox("Trocar para o plano de energia de alto desempenho", AppServices.Boost.Settings.BoostSwitchPlan, v => Save(s => s.BoostSwitchPlan = v)));
-        Body.Children.Add(OptionBox("Liberar memória RAM ao ativar", AppServices.Boost.Settings.BoostCleanMemory, v => Save(s => s.BoostCleanMemory = v)));
-        Body.Children.Add(OptionBox("Modo inteligente: fechar ajudantes de fundo (atualizadores, widgets, sincronização) e deixar os outros programas em segundo plano",
+        Body.Children.Add(_planBox = OptionBox("Trocar para o plano de energia de alto desempenho", AppServices.Boost.Settings.BoostSwitchPlan, v => Save(s => s.BoostSwitchPlan = v)));
+        Body.Children.Add(_memoryBox = OptionBox("Liberar memória RAM ao ativar", AppServices.Boost.Settings.BoostCleanMemory, v => Save(s => s.BoostCleanMemory = v)));
+        Body.Children.Add(_smartBox = OptionBox("Modo inteligente: fechar ajudantes de fundo (atualizadores, widgets, sincronização) e deixar os outros programas em segundo plano",
             AppServices.Boost.Settings.BoostSmart, v => Save(s => s.BoostSmart = v)));
-        Body.Children.Add(OptionBox("Modo Turbo: pedir para fechar também as outras janelas abertas (navegador, editores...). É como clicar no X: quem tiver algo sem salvar pergunta antes",
+        Body.Children.Add(_windowsBox = OptionBox("Modo Turbo: pedir para fechar também as outras janelas abertas (navegador, editores...). É como clicar no X: quem tiver algo sem salvar pergunta antes",
             AppServices.Boost.Settings.BoostCloseWindows, v => Save(s => s.BoostCloseWindows = v)));
-        Body.Children.Add(OptionBox("Pausar serviços do Windows que não fazem falta no jogo (pesquisa, downloads do Windows Update, telemetria, relatório de erros, SysMain, impressão...). Todos voltam quando o jogo fecha",
+        Body.Children.Add(_servicesBox = OptionBox("Pausar serviços do Windows que não fazem falta no jogo (pesquisa, downloads do Windows Update, telemetria, relatório de erros, SysMain, impressão...). Todos voltam quando o jogo fecha",
             AppServices.Boost.Settings.BoostPauseServices, v => Save(s => s.BoostPauseServices = v)));
         Body.Children.Add(Muted("Nunca são tocados: Windows, antivírus, antitrapaça, lojas de jogos (Steam, Epic, Battle.net...), Discord, Spotify, OBS, drivers e áudio. " +
             "Ao fechar o jogo, a prioridade volta, as tarefas do Windows religam e o OneDrive/Google Drive/Dropbox reabrem.", 11));
@@ -60,14 +65,44 @@ public sealed class GameBoostPage : ToolPageBase
         Body.Children.Add(_apps);
 
         AppServices.Boost.Changed += (_, _) => Dispatcher.BeginInvoke(new Action(RenderStatus));
-        Loaded += (_, _) => Build();
+        Loaded += (_, _) => { BuildPresets(); Build(); };
     }
 
     private CheckBox OptionBox(string text, bool value, Action<bool> onChange)
     {
         var box = new CheckBox { Content = text, IsChecked = value, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 3, 0, 3) };
-        box.Click += (_, _) => onChange(box.IsChecked == true);
+        box.Click += (_, _) => { onChange(box.IsChecked == true); BuildPresets(); };
         return box;
+    }
+
+    /// <summary>Economia, Desempenho e Competitivo: cada um só marca as opções de baixo.</summary>
+    private void BuildPresets()
+    {
+        _presets.Children.Clear();
+        var settings = AppServices.Boost.Settings;
+        var current = GameModePresets.Detect(settings);
+        foreach (var preset in GameModePresets.All)
+        {
+            bool on = current?.Index == preset.Index;
+            var panel = new StackPanel { Width = 210 };
+            panel.Children.Add(new TextBlock { Text = (on ? "✓  " : "") + preset.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = on ? Brush("AccentBrush") : Brush("TextBrush") });
+            panel.Children.Add(new TextBlock { Text = preset.Text, FontSize = 11.5, Foreground = Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
+            var b = new Button { Content = panel, Style = (Style)FindResource("GhostButton"), Margin = new Thickness(0, 4, 8, 4), Padding = new Thickness(12, 10, 12, 10), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top };
+            if (on) { b.BorderBrush = Brush("AccentBrush"); b.BorderThickness = new Thickness(2); }
+            b.Click += (_, _) =>
+            {
+                Save(s => GameModePresets.Apply(s, preset));
+                _planBox.IsChecked = preset.SwitchPlan;
+                _memoryBox.IsChecked = preset.CleanMemory;
+                _smartBox.IsChecked = preset.Smart;
+                _windowsBox.IsChecked = preset.CloseWindows;
+                _servicesBox.IsChecked = preset.PauseServices;
+                SetStatus($"Modo {preset.Name} escolhido.", "OkBrush");
+                BuildPresets();
+            };
+            _presets.Children.Add(b);
+        }
+        if (current is null) _presets.Children.Add(Muted("Agora: personalizado.", 11));
     }
 
     private static void Save(Action<MBExtreme.Core.Settings.AppSettings> change)

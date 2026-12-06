@@ -103,6 +103,9 @@ public sealed class StudioSession : IDisposable
     /// <summary>Última imagem do que está no ar (JPEG pequeno) e o número dela; null antes da primeira.</summary>
     public (byte[] Jpeg, long Number)? ProgramFrame => _program?.Latest;
 
+    /// <summary>Chegou uma imagem nova do que está no ar (em outra thread).</summary>
+    public event Action? ProgramFrameArrived;
+
     /// <summary>Última imagem de uma câmera (na ordem das câmeras do pedido), mandada pelo FFmpeg da gravação; null se não houver.</summary>
     public (byte[] Jpeg, long Number)? CameraFrame(int index) => index >= 0 && index < _cameraFeeds.Length ? _cameraFeeds[index]?.Latest : null;
 
@@ -285,6 +288,7 @@ public sealed class StudioSession : IDisposable
                 if (request.ProgramView)
                 {
                     _program = new ProgramFeed();
+                    _program.FrameArrived += () => ProgramFrameArrived?.Invoke();
                     _program.BeginWait();
                     effective = effective with { ProgramPipe = _program.Path };
                 }

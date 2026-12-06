@@ -27,7 +27,7 @@ public static class SocialVideo
     /// <summary>O melhor codificador da lista para o codec pedido (placa de vídeo antes do processador); sem ele, o melhor H.264.</summary>
     public static EncoderOption? PickEncoder(IReadOnlyList<EncoderOption> encoders, VideoCodec codec)
     {
-        static int Rank(EncoderOption e) => e.Kind switch { EncoderKind.Nvenc => 0, EncoderKind.Amf => 1, EncoderKind.Qsv => 2, _ => 3 };
+        static int Rank(EncoderOption e) => e.Kind switch { EncoderKind.Nvenc => 0, EncoderKind.Amf => 1, EncoderKind.Qsv => 2, EncoderKind.MediaFoundation => 3, _ => 4 };
         return encoders.Where(e => e.Codec == codec).OrderBy(Rank).FirstOrDefault()
                ?? encoders.Where(e => e.Codec == VideoCodec.H264).OrderBy(Rank).FirstOrDefault();
     }

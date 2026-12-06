@@ -233,7 +233,7 @@ internal sealed class StudioController
             Scenes = config.Scenes ?? Array.Empty<SceneLayout>(),
             ActiveScene = config.ActiveScene,
             Transition = config.Transition,
-            ProgramView = config.ProgramView || config.Rehearsal,   // no ensaio a imagem final é o que importa
+            ProgramView = true,   // a prévia no ar vem desta imagem (uma captura só); a opção "No ar" só mostra ou esconde o quadro pequeno
             Rehearsal = config.Rehearsal,
             CameraPreviews = true,
         };

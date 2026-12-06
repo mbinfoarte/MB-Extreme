@@ -19,6 +19,6 @@ public static class RefreshRates
         modes.Where(m => m.Width == width && m.Height == height && m.Hz >= 50)
              .Select(m => m.Hz).Distinct().OrderBy(h => h).ToList();
 
-    /// <summary>Taxa da prévia/animações: a do monitor, entre 30 e 120 (acima de 120 só pesa sem diferença visível na prévia).</summary>
-    public static int PreviewFps(int monitorHz, bool economy) => economy ? 30 : Math.Clamp(monitorHz <= 0 ? 60 : monitorHz, 30, 120);
+    /// <summary>Taxa da prévia: 60 quadros fixos, fluida para acompanhar sem pesar como 120 (30 só no modo econômico). O Hz do monitor não muda mais nada.</summary>
+    public static int PreviewFps(int monitorHz, bool economy) => economy ? 30 : 60;
 }

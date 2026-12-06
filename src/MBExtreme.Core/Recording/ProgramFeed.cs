@@ -26,6 +26,9 @@ public sealed class ProgramFeed : IDisposable
 
     public string Name { get; }
 
+    /// <summary>Chegou um quadro novo (chamado na thread de leitura).</summary>
+    public event Action? FrameArrived;
+
     public string Path => @"\\.\pipe\" + Name;
 
     public (byte[] Jpeg, long Number)? Latest => Volatile.Read(ref _latest) is { } f ? (f.Jpeg, f.Number) : null;
@@ -45,7 +48,10 @@ public sealed class ProgramFeed : IDisposable
                 int read = await _server.ReadAsync(buffer, token).ConfigureAwait(false);
                 if (read <= 0) break;
                 foreach (var frame in _splitter.Push(buffer.AsSpan(0, read)))
+                {
                     Volatile.Write(ref _latest, new Frame(frame, Interlocked.Increment(ref _count)));
+                    FrameArrived?.Invoke();
+                }
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }

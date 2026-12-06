@@ -58,6 +58,6 @@ public static class StudioModes
     /// <summary>Melhor codificador de um formato: placa de vídeo primeiro (NVIDIA, AMD, Intel), processador por último.</summary>
     private static EncoderOption? Best(IReadOnlyList<EncoderOption> encoders, VideoCodec codec) =>
         encoders.Where(e => e.Codec == codec)
-                .OrderBy(e => e.Kind switch { EncoderKind.Nvenc => 0, EncoderKind.Amf => 1, EncoderKind.Qsv => 2, _ => 3 })
+                .OrderBy(e => e.Kind switch { EncoderKind.Nvenc => 0, EncoderKind.Amf => 1, EncoderKind.Qsv => 2, EncoderKind.MediaFoundation => 3, _ => 4 })
                 .FirstOrDefault();
 }

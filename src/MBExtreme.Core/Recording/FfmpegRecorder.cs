@@ -45,38 +45,46 @@ public sealed class FfmpegRecorder
     /// Descobre quais codificadores da placa de vídeo realmente funcionam neste PC, codificando alguns quadros de teste de cada um (todos ao mesmo tempo).
     /// O do processador (x264) entra no fim da lista, só como reserva.
     /// </summary>
-    public static IReadOnlyList<EncoderOption> ProbeEncoders(string ffmpeg)
+    public static IReadOnlyList<EncoderOption> ProbeEncoders(string ffmpeg) => ProbeEncodersDetailed(ffmpeg).Where(r => r.Works).Select(r => r.Option).ToList();
+
+    /// <summary>Igual a <see cref="ProbeEncoders"/>, mas com o motivo de cada um que falhou (driver antigo, placa sem o formato, ocupado...).</summary>
+    public static IReadOnlyList<EncoderTestResult> ProbeEncodersDetailed(string ffmpeg)
     {
         var listed = Shell.Run(ffmpeg, "-hide_banner", "-encoders");
         var candidates = FfmpegCommand.ParseEncoders(listed.Output);
-        var tests = candidates.Select(option => Task.Run(() => TestEncoder(ffmpeg, option.FfmpegName) ? option : null)).ToArray();
+        var tests = candidates.Select(option => Task.Run(() => TestEncoder(ffmpeg, option))).ToArray();
         Task.WaitAll(tests);
-        var working = tests.Select(t => t.Result).OfType<EncoderOption>().ToList();
-        if (FfmpegCommand.HasSoftwareEncoder(listed.Output)) working.Add(FfmpegCommand.Software);
-        return working;
+        var results = tests.Select(t => t.Result).ToList();
+        if (FfmpegCommand.HasSoftwareEncoder(listed.Output)) results.Add(new EncoderTestResult(FfmpegCommand.Software, EncoderProblem.None, ""));
+        return results;
     }
 
     /// <summary>Codifica 10 quadros em NV12 (o formato que a placa recebe na gravação); desiste em 20 s se o driver travar.</summary>
-    private static bool TestEncoder(string ffmpeg, string name)
+    private static EncoderTestResult TestEncoder(string ffmpeg, EncoderOption option)
     {
         var info = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-        foreach (string a in FfmpegCommand.ProbeArgs(name)) info.ArgumentList.Add(a);
+        foreach (string a in FfmpegCommand.ProbeArgs(option.FfmpegName)) info.ArgumentList.Add(a);
+        var errors = new System.Text.StringBuilder();
         try
         {
             using var process = Process.Start(info);
-            if (process is null) return false;
-            process.ErrorDataReceived += (_, _) => { };
+            if (process is null) return new EncoderTestResult(option, EncoderProblem.Other, "");
+            process.ErrorDataReceived += (_, e) => { if (e.Data is { } line) lock (errors) errors.AppendLine(line); };
             process.OutputDataReceived += (_, _) => { };
             process.BeginErrorReadLine();
             process.BeginOutputReadLine();
             if (!process.WaitForExit(20000))
             {
                 try { process.Kill(true); } catch (InvalidOperationException) { }
-                return false;
+                return new EncoderTestResult(option, EncoderProblem.NoAnswer, "");
             }
-            return process.ExitCode == 0;
+            process.WaitForExit();   // termina de ler a saída de erro
+            string text;
+            lock (errors) text = errors.ToString();
+            var problem = EncoderDiagnosis.Classify(process.ExitCode, text, false);
+            return new EncoderTestResult(option, problem, problem == EncoderProblem.None ? "" : EncoderDiagnosis.LastLine(text));
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { return false; }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { return new EncoderTestResult(option, EncoderProblem.Other, ex.Message); }
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<CameraMode>> KnownModes = new(StringComparer.OrdinalIgnoreCase);

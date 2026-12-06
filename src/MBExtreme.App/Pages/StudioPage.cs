@@ -315,6 +315,9 @@ public sealed partial class StudioPage : ToolPageBase
 
         _studio.Notice += OnNotice;
         _camTimer.Tick += (_, _) => DrawCameraFrames();
+        _studio.Session.ProgramFrameArrived += OnProgramFrameArrived;
+        Unloaded += (_, _) => _studio.Session.ProgramFrameArrived -= OnProgramFrameArrived;
+        Loaded += (_, _) => { _studio.Session.ProgramFrameArrived -= OnProgramFrameArrived; _studio.Session.ProgramFrameArrived += OnProgramFrameArrived; };
         InitLiveOverlay();
         _timer.Tick += (_, _) => Tick();
         _statsTimer.Tick += async (_, _) =>
@@ -754,7 +757,7 @@ public sealed partial class StudioPage : ToolPageBase
         if (SyncScreenFeed()) return;   // a prévia da tela já vem pela placa de vídeo, ao vivo
         // no ar, a prévia vem do próprio vídeo (imagem "No ar"); copiar a tela do jogo trava o jogo e a gravação.
         // Só no modo estúdio (prévia de outra cena) ainda copia, a cada 2 segundos.
-        if (_studio.IsRunning && (!_s.StudioSceneStudioMode && _s.StudioProgramView && _studio.Session.ProgramFrame is not null || ++_previewTick % 20 != 0)) return;
+        if (_studio.IsRunning && (!_s.StudioSceneStudioMode && _studio.Session.ProgramFrame is not null || ++_previewTick % 20 != 0)) return;
         _previewBusy = true;
         try
         {
@@ -2100,7 +2103,7 @@ public sealed partial class StudioPage : ToolPageBase
         try
         {
             var info = new FileInfo(path);
-            return FfmpegCommand.Stamp(path, info.Length, info.LastWriteTimeUtc);
+            return FfmpegCommand.Stamp(path, info.Length, info.LastWriteTimeUtc) + "|teste2";   // "teste2": a lista passou a incluir o codificador do Windows
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return path; }
     }
@@ -2144,17 +2147,20 @@ public sealed partial class StudioPage : ToolPageBase
         SetStatus("Testando os codificadores da sua placa de vídeo (alguns segundos)...");
         _engineStatus.Text = "Testando os codificadores da sua placa de vídeo...";
         string path = _ffmpegPath;
-        _encoders = await Task.Run(() => FfmpegRecorder.ProbeEncoders(path));
+        var results = await Task.Run(() => FfmpegRecorder.ProbeEncodersDetailed(path));
+        _encoderProblems = results.Where(r => !r.Works).ToList();
+        _encoders = results.Where(r => r.Works).Select(r => r.Option).ToList();
         AppServices.CachedEncoders = _encoders;
         _s.StudioEncoderCache = _encoders.Select(e => e.FfmpegName).ToList();
         _s.StudioEncoderStamp = EngineStamp(path);
         _s.Save();
-        bool gpu = _encoders.Any(e => e.Kind != EncoderKind.Software);
-        SetStatus(!gpu ? "Nenhum codificador da placa de vídeo funcionou. Atualize o driver da placa (NVIDIA, AMD ou Intel) e clique em \"Testar de novo\"."
-                       : $"{_encoders.Count(e => e.Kind != EncoderKind.Software)} codificador(es) da placa de vídeo prontos.",
-            gpu ? "OkBrush" : "WarnBrush");
+        bool gpu = _encoders.Any(e => e.Kind is not (EncoderKind.Software or EncoderKind.MediaFoundation));
+        SetStatus(EncoderDiagnosis.Summary(results), gpu ? "OkBrush" : "WarnBrush");
         BuildEncoderChoice();
     }
+
+    /// <summary>Codificadores que falharam no último teste, com o motivo (some quando o programa usa a lista guardada).</summary>
+    private IReadOnlyList<EncoderTestResult> _encoderProblems = Array.Empty<EncoderTestResult>();
 
     private void BuildEncoderChoice()
     {
@@ -2185,6 +2191,16 @@ public sealed partial class StudioPage : ToolPageBase
         }));
         if (_encoders[_encoderIndex].Kind == EncoderKind.Software)
             _qualityEncoder.Children.Add(Muted("Atenção: o processador (x264) pesa muito no jogo. Prefira um codificador da placa de vídeo.", 11));
+        else if (_encoders[_encoderIndex].Kind == EncoderKind.MediaFoundation)
+            _qualityEncoder.Children.Add(Muted("Codificador do Windows: usa a placa de vídeo, mas com menos ajustes. Se o da placa voltar a funcionar (driver novo), ele passa na frente.", 11));
+        // o que falhou no teste e por quê (AV1 numa placa que não tem fica de fora: o aviso de formatos que faltam já cobre)
+        foreach (var problem in _encoderProblems.Where(p => p.Problem != EncoderProblem.NoHardware).OrderBy(p => p.Option.Title, StringComparer.CurrentCulture))
+        {
+            var line = Muted("✖  " + problem.Text, 11);
+            line.Foreground = Brush(problem.Problem == EncoderProblem.OldDriver ? "WarnBrush" : "MutedBrush");
+            if (problem.Detail.Length > 0) line.ToolTip = "Mensagem do motor de vídeo: " + problem.Detail;
+            _qualityEncoder.Children.Add(line);
+        }
         var redo = SmallButton("Testar de novo", async (_, _) => await DetectAsync());
         redo.HorizontalAlignment = HorizontalAlignment.Left;
 

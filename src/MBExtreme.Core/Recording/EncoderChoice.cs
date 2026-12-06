@@ -3,13 +3,13 @@ namespace MBExtreme.Core.Recording;
 /// <summary>
 /// Qual codificador usar. A lista já vem testada na placa (só entra o que funcionou), então "tem AV1" quer dizer placa atual:
 /// NVIDIA RTX 40 e 50 (av1_nvenc), AMD RX 7000 e 9000 (av1_amf), Intel Arc (av1_qsv).
-/// Ordem: chip de vídeo da placa (NVIDIA, AMD, Intel) antes do processador; dentro dele, AV1, depois H.265 e por último H.264.
+/// Ordem: chip de vídeo da placa (NVIDIA, AMD, Intel), depois o codificador do Windows e por último o processador; dentro de cada um, AV1, H.265 e H.264.
 /// </summary>
 public static class EncoderChoice
 {
     /// <summary>Nota do codificador: maior é melhor.</summary>
     public static int Score(EncoderOption e) =>
-        (e.Kind switch { EncoderKind.Nvenc => 300, EncoderKind.Amf => 200, EncoderKind.Qsv => 100, _ => 0 })
+        (e.Kind switch { EncoderKind.Nvenc => 300, EncoderKind.Amf => 200, EncoderKind.Qsv => 100, EncoderKind.MediaFoundation => 50, _ => 0 })
         + (e.Codec switch { VideoCodec.Av1 => 30, VideoCodec.Hevc => 20, _ => 10 });
 
     /// <summary>Codecs que a plataforma recebe pela live (RTMP). O YouTube aceita AV1 e H.265 pelo RTMP aprimorado; as outras, só H.264.</summary>

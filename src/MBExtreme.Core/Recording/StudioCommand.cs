@@ -11,8 +11,8 @@ public static class StudioCommand
     public const int MaxLayers = 4;
     public const int MaxLiveScenes = 6;
 
-    /// <summary>Tamanho e ritmo da imagem pequena "No ar" (leve: só para conferir na tela do programa).</summary>
-    private const string ProgramChain = "fps=30,scale=1280:-2:flags=bilinear,format=yuvj420p";
+    /// <summary>Tamanho e ritmo da imagem "No ar": é a prévia durante a live (60 quadros, 960 de largura), tirada do mesmo vídeo que sai, sem uma segunda captura.</summary>
+    private const string ProgramChain = "fps=60,scale=960:-2:flags=bilinear,format=yuvj420p";
 
     /// <summary>Cópia de cada câmera para o quadro dela na tela do programa (pequena e leve).</summary>
     private const string CameraPreviewChain = "fps=12,scale=320:-2:flags=bilinear,format=yuvj420p";
@@ -181,7 +181,7 @@ public static class StudioCommand
         {
             if (complex is not null) complex += $";[v]split=2[vo][pvsrc];[pvsrc]{ProgramChain}[pv]";
             else if (filter is not null) complex = $"[0:v]{filter}[vf];[vf]split=2[vo][pvsrc];[pvsrc]{ProgramChain}[pv]";
-            else complex = $"[0:v]split=2[vo][pvsrc];[pvsrc]fps=30,hwdownload,format=bgra,scale=1280:-2:flags=bilinear,format=yuvj420p[pv]";   // quadros na placa: só a cópia pequena desce
+            else complex = $"[0:v]split=2[vo][pvsrc];[pvsrc]fps=60,hwdownload,format=bgra,scale=960:-2:flags=bilinear,format=yuvj420p[pv]";   // quadros na placa: só a cópia pequena desce
             filter = null;
             videoMap = "[vo]";
         }
@@ -197,7 +197,7 @@ public static class StudioCommand
         var src = r.Source;
         bool gdi = SoftFrames(src);   // janela pelo GDI ou placa de captura: os quadros já chegam na memória
         bool sameSize = !gdi && r.OutputWidth == src.Area.Width && r.OutputHeight == src.Area.Height;
-        bool hwFrames = !gdi && sameSize && r.Encoder.Kind != EncoderKind.Qsv;
+        bool hwFrames = !gdi && sameSize && !r.Encoder.NeedsSystemFrames;
 
         // ---- vídeo
         if (src.Kind == SourceKind.CaptureCard)
@@ -419,7 +419,7 @@ public static class StudioCommand
         }
 
         if (r.ProgramPipe is { } programPipe)
-            args.AddRange(new[] { "-map", "[pv]", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "-flush_packets", "1", programPipe });
+            args.AddRange(new[] { "-map", "[pv]", "-c:v", "mjpeg", "-q:v", "5", "-f", "mjpeg", "-flush_packets", "1", programPipe });
         for (int i = 0; i < r.Cameras.Count; i++)
             if (CameraPipe(r, i) is { } cameraPipe)
                 args.AddRange(new[] { "-map", $"[cpv{i}]", "-c:v", "mjpeg", "-q:v", "8", "-f", "mjpeg", "-flush_packets", "1", cameraPipe });
@@ -609,6 +609,7 @@ public static class StudioCommand
             EncoderKind.Nvenc => new[] { "-rc", "vbr", "-cq", q, "-b:v", "0" },
             EncoderKind.Amf => new[] { "-rc", "cqp", "-qp_i", q, "-qp_p", q, "-qp_b", q },
             EncoderKind.Qsv => new[] { "-global_quality", q },
+            EncoderKind.MediaFoundation => new[] { "-rate_control", "quality", "-quality", (100 - QualityValue(level, encoder.Codec) * 2).ToString() },
             _ => new[] { "-crf", q },
         };
     }
@@ -627,6 +628,7 @@ public static class StudioCommand
         EncoderKind.Nvenc => new[] { "-rc", "cbr", "-multipass", "qres", "-bf", "2", "-spatial-aq", "1", "-no-scenecut", "1" },
         EncoderKind.Amf => new[] { "-rc", "cbr", "-usage", "lowlatency", "-vbaq", "1", "-preanalysis", "1" },
         EncoderKind.Qsv => new[] { "-look_ahead", "0" },
+        EncoderKind.MediaFoundation => new[] { "-rate_control", "cbr" },
         _ => new[] { "-sc_threshold", "0" },
     };
 
@@ -649,8 +651,8 @@ public static class StudioCommand
     /// </summary>
     public static IReadOnlyList<string> TenBitArgs(EncoderOption encoder) => encoder.Codec switch
     {
-        VideoCodec.Hevc when encoder.Kind != EncoderKind.Software => new[] { "-pix_fmt", "p010le", "-profile:v", "main10" },
-        VideoCodec.Av1 when encoder.Kind != EncoderKind.Software => new[] { "-pix_fmt", "p010le" },
+        VideoCodec.Hevc when encoder.Kind is not (EncoderKind.Software or EncoderKind.MediaFoundation) => new[] { "-pix_fmt", "p010le", "-profile:v", "main10" },
+        VideoCodec.Av1 when encoder.Kind is not (EncoderKind.Software or EncoderKind.MediaFoundation) => new[] { "-pix_fmt", "p010le" },
         _ => Array.Empty<string>(),
     };
 
@@ -658,7 +660,8 @@ public static class StudioCommand
     public static IReadOnlyList<string> SocialArgs(EncoderOption encoder)
     {
         var args = new List<string>();
-        if (encoder.Codec == VideoCodec.H264) args.AddRange(new[] { "-profile:v", "high" });
+        if (encoder.Kind == EncoderKind.MediaFoundation) { }   // o do Windows escolhe o perfil sozinho
+        else if (encoder.Codec == VideoCodec.H264) args.AddRange(new[] { "-profile:v", "high" });
         else if (encoder.Codec == VideoCodec.Hevc) args.AddRange(new[] { "-profile:v", "main" });
         args.AddRange(new[] { "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709" });
         return args;
@@ -670,8 +673,12 @@ public static class StudioCommand
         EncoderKind.Nvenc => new[] { "-preset", quality switch { EncoderQuality.Fast => "p2", EncoderQuality.Quality => "p6", _ => "p4" } },
         EncoderKind.Amf => new[] { "-quality", quality switch { EncoderQuality.Fast => "speed", EncoderQuality.Quality => "quality", _ => "balanced" } },
         EncoderKind.Software => new[] { "-preset", quality switch { EncoderQuality.Fast => "superfast", EncoderQuality.Quality => "faster", _ => "veryfast" } },   // o processador também roda o jogo
+        EncoderKind.MediaFoundation => MediaFoundationQuality,
         _ => new[] { "-preset", quality switch { EncoderQuality.Fast => "veryfast", EncoderQuality.Quality => "slower", _ => "medium" } },
     };
+
+    /// <summary>O codificador do Windows não tem predefinições de esforço: só garante que é o da placa e o modo de live.</summary>
+    private static IReadOnlyList<string> MediaFoundationQuality => FfmpegCommand.MediaFoundationArgs;
 
     /// <summary>Posição da câmera: o filtro "overlay" usa main_w/overlay_w para encostar no canto com uma margem.</summary>
     public static string CameraPosition(CameraCorner corner, int margin) => corner switch

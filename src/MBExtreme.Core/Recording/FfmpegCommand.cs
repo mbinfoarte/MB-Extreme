@@ -4,15 +4,21 @@ namespace MBExtreme.Core.Recording;
 
 public enum VideoCodec { H264, Hevc, Av1 }
 
-/// <summary>Software = processador (x264), usado só quando a placa de vídeo não tem codificador.</summary>
-public enum EncoderKind { Nvenc, Amf, Qsv, Software }
+/// <summary>
+/// MediaFoundation = codificador do próprio Windows, que usa o chip de vídeo da placa por outro caminho (reserva quando o driver recusa o NVENC, AMF ou Quick Sync).
+/// Software = processador (x264), o último recurso.
+/// </summary>
+public enum EncoderKind { Nvenc, Amf, Qsv, Software, MediaFoundation }
 
 /// <summary>Um codificador de vídeo da placa de vídeo, como aparece no FFmpeg (ex.: h264_nvenc).</summary>
 public sealed record EncoderOption(VideoCodec Codec, EncoderKind Kind, string FfmpegName)
 {
     public string CodecText => Codec switch { VideoCodec.H264 => "H.264", VideoCodec.Hevc => "H.265 (HEVC)", _ => "AV1" };
 
-    public string KindText => Kind switch { EncoderKind.Nvenc => "NVIDIA NVENC", EncoderKind.Amf => "AMD AMF", EncoderKind.Software => "Processador (x264)", _ => "Intel Quick Sync" };
+    public string KindText => Kind switch { EncoderKind.Nvenc => "NVIDIA NVENC", EncoderKind.Amf => "AMD AMF", EncoderKind.Software => "Processador (x264)", EncoderKind.MediaFoundation => "Windows (Media Foundation)", _ => "Intel Quick Sync" };
+
+    /// <summary>Os quadros precisam descer para a memória antes de codificar (Quick Sync e o codificador do Windows não recebem os da captura direto).</summary>
+    public bool NeedsSystemFrames => Kind is EncoderKind.Qsv or EncoderKind.MediaFoundation;
 
     public string Title => $"{CodecText} · {KindText}";
 }
@@ -34,6 +40,8 @@ public static class FfmpegCommand
         ("h264_qsv", VideoCodec.H264, EncoderKind.Qsv),
         ("hevc_qsv", VideoCodec.Hevc, EncoderKind.Qsv),
         ("av1_qsv", VideoCodec.Av1, EncoderKind.Qsv),
+        ("h264_mf", VideoCodec.H264, EncoderKind.MediaFoundation),
+        ("hevc_mf", VideoCodec.Hevc, EncoderKind.MediaFoundation),
     };
 
     /// <summary>Codificadores de GPU que a compilação do FFmpeg conhece (saída de "ffmpeg -encoders"). Ainda falta testar quais funcionam na sua placa.</summary>
@@ -48,11 +56,20 @@ public static class FfmpegCommand
     public static bool HasSoftwareEncoder(string ffmpegEncodersOutput) => Regex.IsMatch(ffmpegEncodersOutput, @"\blibx264\b");
 
     /// <summary>Teste rápido de um codificador: 10 quadros 1280×720 em NV12, sem gravar nada.</summary>
-    public static IReadOnlyList<string> ProbeArgs(string encoderName) => new[]
+    public static IReadOnlyList<string> ProbeArgs(string encoderName)
     {
-        "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=1280x720:r=30",
-        "-vf", "format=nv12", "-frames:v", "10", "-c:v", encoderName, "-f", "null", "-",
-    };
+        var args = new List<string>
+        {
+            "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=1280x720:r=30",
+            "-vf", "format=nv12", "-frames:v", "10", "-c:v", encoderName,
+        };
+        if (encoderName.EndsWith("_mf", StringComparison.Ordinal)) args.AddRange(MediaFoundationArgs);
+        args.AddRange(new[] { "-f", "null", "-" });
+        return args;
+    }
+
+    /// <summary>Codificador do Windows: só aceita o da placa de vídeo (sem cair no do processador escondido) e no modo de live.</summary>
+    public static IReadOnlyList<string> MediaFoundationArgs { get; } = new[] { "-hw_encoding", "1", "-scenario", "live_streaming" };
 
     /// <summary>Monta a lista guardada nas configurações (nomes do FFmpeg) de volta, na ordem guardada; nomes desconhecidos são ignorados.</summary>
     public static IReadOnlyList<EncoderOption> FromNames(IEnumerable<string> names)
@@ -89,7 +106,7 @@ public static class FfmpegCommand
     /// </summary>
     public static IReadOnlyList<string> Build(CaptureRequest r)
     {
-        bool direct = IsNativeSize(r) && r.Encoder.Kind != EncoderKind.Qsv;
+        bool direct = IsNativeSize(r) && !r.Encoder.NeedsSystemFrames;
         string source = $"ddagrab=output_idx={r.DisplayIndex}:framerate={r.Fps}:draw_mouse=1";
         if (!direct)
             source += $",hwdownload,format=bgra,scale={r.Width}:{r.Height}:flags=bilinear,format=nv12";
@@ -100,10 +117,14 @@ public static class FfmpegCommand
             "-hide_banner", "-loglevel", "warning", "-y",
             "-f", "lavfi", "-i", source,
             "-c:v", r.Encoder.FfmpegName,
+        };
+        if (r.Encoder.Kind == EncoderKind.MediaFoundation) args.AddRange(MediaFoundationArgs);
+        args.AddRange(new[]
+        {
             "-b:v", rate + "M", "-maxrate", (int)(rate * 1.5) + "M", "-bufsize", rate * 2 + "M",
             "-g", (r.Fps * 2).ToString(),
             r.OutputPath,
-        };
+        });
         return args;
     }
 

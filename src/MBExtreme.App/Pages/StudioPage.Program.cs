@@ -33,7 +33,20 @@ public sealed partial class StudioPage
         return _programBox;
     }
 
-    /// <summary>Mostra a última imagem do que está no ar (o FFmpeg manda umas 8 por segundo).</summary>
+    private int _programPending;
+
+    /// <summary>Quadro novo do que está no ar: desenha assim que a tela puder (um pedido por vez, sem acumular).</summary>
+    private void OnProgramFrameArrived()
+    {
+        if (Interlocked.Exchange(ref _programPending, 1) == 1) return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, new Action(() =>
+        {
+            Interlocked.Exchange(ref _programPending, 0);
+            RefreshProgramView();
+        }));
+    }
+
+    /// <summary>Mostra a última imagem do que está no ar (o FFmpeg manda 60 por segundo; é a prévia durante a live).</summary>
     private void RefreshProgramView()
     {
         bool running = _studio.IsRunning;
@@ -41,11 +54,11 @@ public sealed partial class StudioPage
         RefreshProgramTitle();
         bool rehearsal = running && _studio.Session.Request is { Rehearsal: true };
         bool show = _s.StudioProgramView || rehearsal;   // no ensaio a imagem final aparece sempre
-        var frame = running && show ? _studio.Session.ProgramFrame : null;
+        var frame = running ? _studio.Session.ProgramFrame : null;
         if (frame is null)
         {
             _programImage.Source = null;
-            _programEmpty.Text = running ? (show ? "Carregando a imagem..." : "Imagem \"No ar\" desligada (Gravação › Avançado)") : "Fora do ar";
+            _programEmpty.Text = running ? "Carregando a imagem..." : "Fora do ar";
             _programEmpty.Visibility = Visibility.Visible;
             return;
         }
@@ -53,10 +66,10 @@ public sealed partial class StudioPage
         if (frame is not { } f || f.Number == _programShown) return;
         _programShown = f.Number;
         if (JpegImage(f.Jpeg) is not { } image) return;   // um quadro ruim: espera o próximo
-        _programImage.Source = image;
+        _programImage.Source = show ? image : null;
         // prévia fluida ligada: a grande vem da placa de vídeo no Hz do monitor; a imagem "No ar" fica só no quadro pequeno.
         // No ensaio (ou na prévia econômica) a grande mostra o próprio vídeo que está saindo.
-        if (!_s.StudioSceneStudioMode && (rehearsal || _s.StudioPreviewEconomy || !_screenFeedShowing))
+        if (!_s.StudioSceneStudioMode && !_screenFeedShowing)
         {
             // a prévia grande é o próprio vídeo que está saindo: nada de copiar a tela do jogo durante a gravação
             _preview.Source = image;

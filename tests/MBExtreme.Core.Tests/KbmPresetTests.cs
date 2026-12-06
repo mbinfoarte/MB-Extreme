@@ -129,8 +129,9 @@ public class RefreshRatesTests
     }
 
     [Theory]
-    [InlineData(165, false, 120)]
+    [InlineData(165, false, 60)]
     [InlineData(60, false, 60)]
+    [InlineData(144, false, 60)]
     [InlineData(165, true, 30)]
     [InlineData(0, false, 60)]
     public void Fps_da_previa(int hz, bool eco, int expected) => Assert.Equal(expected, MBExtreme.Core.Display.RefreshRates.PreviewFps(hz, eco));

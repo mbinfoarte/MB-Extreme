@@ -24,11 +24,9 @@ public sealed partial class StudioPage
         string? signature = null;
         IReadOnlyList<string>? args = null;
         (int W, int H) size = default;
-        // no ar: a prévia fluida continua pela placa de vídeo (uma captura pequena e separada, não pesa no envio);
-        // no modo estúdio (prévia de outra cena) quem mostra é a imagem "No ar"
+        // no ar: a prévia vem do próprio vídeo que sai (imagem "No ar", 60 quadros), sem abrir uma segunda captura da tela
         bool live = _studio.IsRunning;
-        bool rehearsal = live && _studio.Session.Request is { Rehearsal: true };
-        bool allowed = IsLoaded && _ffmpegPath is not null && !AppServices.Recorder.IsRecording && (!live || !_s.StudioSceneStudioMode && !rehearsal && !_s.StudioPreviewEconomy);
+        bool allowed = IsLoaded && _ffmpegPath is not null && !AppServices.Recorder.IsRecording && !live;
         int fps = MBExtreme.Core.Display.RefreshRates.PreviewFps(MonitorHz(), _s.StudioPreviewEconomy);
         if (allowed && ScreenFeedTarget() is { } target)
         {

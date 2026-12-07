@@ -224,12 +224,15 @@ internal abstract class MbControlPageBase : UserControl
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
     private int _tick;
 
-    protected MbControlPageBase(string title, string subtitle)
+    /// <param name="more">Explicação longa, escondida atrás de "Saiba mais".</param>
+    protected MbControlPageBase(string title, string subtitle, string more = "")
     {
         var root = new StackPanel { Margin = new Thickness(28, 18, 28, 28) };
         root.Children.Add(Strip);
         root.Children.Add(new TextBlock { Text = title, FontSize = 26, FontWeight = FontWeights.SemiBold });
-        root.Children.Add(new TextBlock { Text = subtitle, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = PadUi.Res("MutedBrush"), Margin = new Thickness(0, 4, 0, 14) });
+        var description = new TextBlock { Text = subtitle, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = PadUi.Res("MutedBrush"), Margin = new Thickness(0, 4, 0, 14) };
+        root.Children.Add(description);
+        if (more.Length > 0) root.Children.Add(SaibaMais.Attach(description, more, new Thickness(0, -8, 0, 14)));
         root.Children.Add(Body);
         Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root };
         _timer.Tick += (_, _) =>

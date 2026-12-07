@@ -9,7 +9,7 @@ using MBExtreme.UI.Controls;
 namespace MBExtreme.UI.Pages;
 
 /// <summary>
-/// Raio-X da memória (Otimizar › Limpeza › Memória): mostra quem ocupa a RAM de verdade, separado em programas abertos, ajudantes
+/// Memória (uma tela só): uso, pentes, quem ocupa a RAM e a limpeza automática. Raio-X: mostra quem ocupa a RAM de verdade, separado em programas abertos, ajudantes
 /// de segundo plano, serviços (cada um, mesmo dentro do svchost) e apps da Store. O seguro já vem marcado; "Liberar marcados"
 /// fecha, para serviços (Manual), bloqueia apps em segundo plano e tira da inicialização, com cópia antes para a Central Desfazer.
 /// </summary>
@@ -39,8 +39,12 @@ public sealed class MemoryXrayPage : ToolPageBase
     private int _sort = 2;
     private bool _descending = true, _busy;
 
-    public MemoryXrayPage() : base("Memória",
-        "Quem está ocupando a memória RAM de verdade: programas, segundo plano, serviços e apps da Store. O seguro já vem marcado; o que é do Windows fica protegido.")
+    private readonly WrapPanel _modules = new() { Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBlock _auto = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    private static readonly int[] Thresholds = { 70, 80, 85, 90 };
+
+    /// <param name="readOnly">Visitante sem conta: vê o uso, os pentes e a lista, sem os botões que liberam memória.</param>
+    public MemoryXrayPage(bool readOnly = false) : base("Memória", "Quem está usando a RAM e o que pode ser liberado.")
     {
         _free.Click += async (_, _) => await FreeAsync();
         _cache.Click += async (_, _) => await CacheAsync();
@@ -55,13 +59,35 @@ public sealed class MemoryXrayPage : ToolPageBase
         _bar.Background = Brush("Surface2Brush");
         head.Children.Add(_bar);
         head.Children.Add(_groups);
+        head.Children.Add(_modules);
         head.Children.Add(_result);
         Body.Children.Add(CardOf(head));
 
+        Body.Children.Add(Heading("O que está usando"));
         Body.Children.Add(OptimizeKit.Toolbar(
             new UIElement[] { OptimizeKit.Filters(new[] { "Tudo", "Pode liberar", "Segundo plano", "Serviços", "Apps da Store", "Programas abertos", "Protegidos" }, 0, i => { _filter = i; Render(); }) },
-            new UIElement[] { _refresh, _cache, _free }));
+            readOnly ? new UIElement[] { _refresh } : new UIElement[] { _refresh, _cache, _free }));
         Body.Children.Add(_table);
+        if (readOnly)
+        {
+            Body.Children.Add(Muted("Crie sua conta grátis para liberar memória e ligar a limpeza automática."));
+            _timer.Tick += (_, _) => UpdateUsage();
+            Loaded += async (_, _) => { _timer.Start(); await LoadModulesAsync(); await ScanAsync(); };
+            Unloaded += (_, _) => _timer.Stop();
+            return;
+        }
+
+        Body.Children.Add(Heading("Limpeza automática"));
+        var enable = Check("Limpar sozinho quando o uso ficar alto",
+            "Libera a memória de programas parados em segundo plano. Nunca fecha o programa que você está usando, os jogos do Modo Jogo nem os protegidos abaixo. Espera 3 minutos entre limpezas.");
+        enable.IsChecked = AppServices.AutoMemory.Enabled;
+        enable.Click += (_, _) => { AppServices.AutoMemory.SetEnabled(enable.IsChecked == true); ShowAuto(); };
+        Body.Children.Add(enable);
+        Body.Children.Add(Muted("Limpar quando o uso passar de:"));
+        Body.Children.Add(Choice(Thresholds.Select(t => t + "%").ToList(),
+            Math.Max(0, Array.IndexOf(Thresholds, AppServices.Settings.MemoryAutoCleanThreshold)),
+            i => AppServices.AutoMemory.SetThreshold(Thresholds[i])));
+        Body.Children.Add(_auto);
         Body.Children.Add(OptimizeKit.SafetyNote(
             "Nunca mexe no que é do Windows, antivírus, drivers de vídeo e áudio, rede, antitrapaça, lojas de jogos, Discord nem no MB Extreme. Fechar um programa não " +
             "desinstala nada. Serviço em Manual, app sem segundo plano e programa fora da inicialização voltam pela Central Desfazer."));
@@ -80,8 +106,70 @@ public sealed class MemoryXrayPage : ToolPageBase
         Body.Children.Add(CardOf(allowCard));
 
         _timer.Tick += (_, _) => UpdateUsage();
-        Loaded += async (_, _) => { _timer.Start(); RenderAllow(); await ScanAsync(); };
-        Unloaded += (_, _) => _timer.Stop();
+        Loaded += async (_, _) =>
+        {
+            _timer.Start();
+            AppServices.AutoMemory.Changed += OnAutoChanged;
+            ShowAuto();
+            RenderAllow();
+            await LoadModulesAsync();
+            await ScanAsync();
+        };
+        Unloaded += (_, _) => { _timer.Stop(); AppServices.AutoMemory.Changed -= OnAutoChanged; };
+    }
+
+    // ---------------------------------------------------------------- pentes e limpeza automática (vieram da antiga aba "Pentes e uso")
+
+    private void OnAutoChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(ShowAuto));
+
+    private void ShowAuto()
+    {
+        var auto = AppServices.AutoMemory;
+        if (!auto.Enabled)
+        {
+            _auto.Text = "Desligada.";
+            _auto.Foreground = Brush("MutedBrush");
+            return;
+        }
+        _auto.Foreground = Brush("OkBrush");
+        _auto.Text = auto.LastClean is { } when
+            ? $"Ligada. Última limpeza às {when:HH:mm:ss}: {auto.LastFreedBytes / MB:0} MB liberados ({auto.Cleanings} desde que o programa abriu)."
+            : "Ligada. Ainda não foi preciso limpar.";
+    }
+
+    /// <summary>Um cartão pequeno por pente: tamanho, tipo e velocidade (amarelo se estiver abaixo da velocidade do pente).</summary>
+    private async Task LoadModulesAsync()
+    {
+        _modules.Children.Clear();
+        try
+        {
+            var hw = await AppServices.Hardware();
+            if (hw.Memory.Count == 0) { _modules.Children.Add(Muted("O Windows não informou os pentes de memória.")); return; }
+            foreach (var m in hw.Memory)
+            {
+                bool slower = m.RatedMhz > 0 && m.ConfiguredMhz > 0 && m.ConfiguredMhz + 100 < m.RatedMhz;
+                var card = new StackPanel();
+                card.Children.Add(new TextBlock { Text = m.Slot.Length > 0 ? m.Slot : "Pente", FontSize = 11.5, Foreground = Brush("MutedBrush") });
+                card.Children.Add(new TextBlock { Text = $"{m.CapacityBytes / GB:0.#} GB {m.Type}".Trim(), FontSize = 15, FontWeight = FontWeights.SemiBold });
+                card.Children.Add(new TextBlock
+                {
+                    Text = m.ConfiguredMhz > 0 ? $"{m.ConfiguredMhz} MHz" + (slower ? $" · pente faz {m.RatedMhz}" : "") : "velocidade desconhecida",
+                    FontSize = 11.5, Foreground = Brush(slower ? "WarnBrush" : "MutedBrush"),
+                });
+                var border = new Border
+                {
+                    Child = card, Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 8, 8), MinWidth = 150, CornerRadius = new CornerRadius(10),
+                    Background = Brush("Surface2Brush"), BorderBrush = Brush(slower ? "WarnBrush" : "BorderBrush"), BorderThickness = new Thickness(1),
+                    ToolTip = $"{m.Manufacturer} {m.PartNumber}".Trim() + (slower ? "\nAbaixo da velocidade do pente: ative o XMP/EXPO na BIOS (veja Drivers e BIOS)." : ""),
+                };
+                _modules.Children.Add(border);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or AggregateException)
+        {
+            _modules.Children.Add(Muted("Não foi possível ler os pentes."));
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
     }
 
     // ---------------------------------------------------------------- leitura

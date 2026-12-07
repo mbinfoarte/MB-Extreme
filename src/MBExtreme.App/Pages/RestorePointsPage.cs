@@ -41,7 +41,9 @@ public sealed class RestorePointsPage : ToolPageBase
         }
         catch (Exception ex) when (ex is System.Management.ManagementException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            SetStatus("Não foi possível ler os pontos: " + ex.Message, "BadBrush");
+            // texto simples para a pessoa; o detalhe técnico fica no registro de erros
+            SetStatus("Não foi possível ler os pontos de restauração. Abra a Proteção do sistema do Windows pelo botão Configurar no Windows.", "WarnBrush");
+            App.LogOnly(ex);
             return;
         }
 

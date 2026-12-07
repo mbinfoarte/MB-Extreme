@@ -12,7 +12,8 @@ public sealed class FpsPage : ToolPageBase
     private readonly Button _overlay;
 
     public FpsPage() : base("Monitor de FPS",
-        "Mede os quadros por segundo do jogo que estiver rodando e mostra um painel por cima dele. Atalho para ligar/desligar o painel: Ctrl + Shift + F10. Funciona com jogos em janela ou tela cheia sem borda (DirectX); em tela cheia exclusiva o painel pode não aparecer, mas a medida continua no aplicativo.")
+        "Mede o FPS do jogo aberto e mostra um painel por cima dele (Ctrl + Shift + F10).",
+        "Funciona com jogos em janela ou tela cheia sem borda (DirectX). Em tela cheia exclusiva o painel pode não aparecer, mas a medida continua aqui no programa.")
     {
         _monitor = AddButton("Iniciar monitor", (_, _) => ToggleMonitor());
         _overlay = AddButton("Mostrar painel", (_, _) => ToggleOverlay(), false);

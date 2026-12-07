@@ -208,6 +208,8 @@ public sealed class PostInstallPage : UserControl
 
     private Border Switch(CheckBox box, string title, IEnumerable<Border> seals, string description, string note = "", bool warn = false)
     {
+        // a mesma caixa é remontada quando a etapa se refaz (ex.: Windows Update depois da busca): solta da linha antiga antes
+        UiTree.Free(box);
         box.Style = (Style)FindResource("Switch");
         return ItemRows.Row(null, title, seals, description, note, warn, box);
     }

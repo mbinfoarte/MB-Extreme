@@ -17,7 +17,8 @@ public abstract class ToolPageBase : UserControl
 
     protected CancellationTokenSource? Cts;
 
-    protected ToolPageBase(string title, string description)
+    /// <param name="more">Explicação longa: fica escondida atrás de "Saiba mais", para o topo ter uma frase só.</param>
+    protected ToolPageBase(string title, string description, string more = "")
     {
         var root = new StackPanel { Margin = new Thickness(28, 20, 28, 24) };
         _title = new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeights.SemiBold };
@@ -31,6 +32,7 @@ public abstract class ToolPageBase : UserControl
             Foreground = Brush("MutedBrush"),
         };
         root.Children.Add(_description);
+        if (more.Length > 0) root.Children.Add(SaibaMais.Attach(_description, more, new Thickness(0, -6, 0, 12)));
         Buttons.Orientation = Orientation.Horizontal;
         root.Children.Add(Buttons);
         root.Children.Add(_status);

@@ -3,50 +3,48 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:MBExtreme.UI.Controls">
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <ScrollViewer x:Name="MainView" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="40,32">
                 <TextBlock x:Name="TitleText" FontSize="28" FontWeight="SemiBold" />
-                <TextBlock x:Name="SubtitleText" Margin="0,4,0,18" TextWrapping="Wrap"
+                <TextBlock x:Name="SubtitleText" Margin="0,4,0,16" TextWrapping="Wrap"
                            Foreground="{StaticResource MutedBrush}" />
 
-                <!-- níveis no mesmo visual das abas de cima: Básico, Avançado e Extreme marcam os ajustes; Aplicar confirma -->
-                <WrapPanel x:Name="LevelHost" />
-                <WrapPanel x:Name="MarkHost" Margin="0,8,0,0" />
-                <WrapPanel Margin="0,4,0,0">
-                    <Button Content="Aplicar alterações" Style="{StaticResource PrimaryButton}" Click="ApplyButton_Click" Padding="22,7" />
-                    <Button Content="Descartar" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="DiscardButton_Click"
-                            ToolTip="Volta as marcações para como o PC está agora, sem mudar nada" />
-                    <Button Content="Restaurar originais" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="RestoreButton_Click" />
-                    <Button Content="Fazer com um especialista" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="SpecialistButton_Click"
-                            ToolTip="Um técnico da MB InfoArt otimiza o seu PC pelo acesso remoto (incluso nos planos anuais)" />
-                    <CheckBox x:Name="RestorePointBox" Content="Criar ponto de restauração antes" IsChecked="True" VerticalAlignment="Center" Margin="16,0,0,0" />
-                </WrapPanel>
-                <TextBlock x:Name="StatusText" Margin="0,12,0,0" TextWrapping="Wrap" />
+                <!-- uma fileira só: nível, busca e "Mais opções" (marcar, ver por, restaurar e especialista) -->
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="MoreButton" DockPanel.Dock="Right" Content="Mais opções  ▾" Style="{StaticResource GhostButton}"
+                            Padding="14,6" Margin="10,0,0,0" VerticalAlignment="Center" Click="MoreButton_Click" />
+                    <WrapPanel x:Name="LevelHost" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                    <Border x:Name="SearchHost" Margin="10,0,0,0" VerticalAlignment="Center" MaxWidth="320" HorizontalAlignment="Left" />
+                </DockPanel>
+                <TextBlock x:Name="CounterText" Margin="2,10,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                <TextBlock x:Name="StatusText" Margin="2,4,0,0" TextWrapping="Wrap" />
 
-                <Grid Margin="0,16,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <WrapPanel x:Name="FilterHost" VerticalAlignment="Center" />
-                        <WrapPanel x:Name="ViewHost" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="CounterText" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold"
-                                   Foreground="{StaticResource AccentBrush}" />
-                        <TextBox x:Name="SearchBox" Width="240" ToolTip="Pesquisar ajuste pelo nome ou pelo que ele faz"
-                                 TextChanged="SearchBox_TextChanged" />
-                    </StackPanel>
-                </Grid>
+                <WrapPanel x:Name="FilterHost" Margin="0,12,0,0" />
 
-                <StackPanel x:Name="RowsHost" Margin="0,18,0,0" />
-
-                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
-                           Text="Ligue o interruptor do que quiser e clique em Aplicar alterações. Não gostou? Desligue e aplique de novo, ou use a Central Desfazer. Antes de mudar qualquer coisa, o programa guarda o valor original." />
+                <StackPanel x:Name="RowsHost" Margin="0,14,0,0" />
             </StackPanel>
         </ScrollViewer>
 
-        <ctl:ProgressPanel x:Name="ProgressView" Visibility="Collapsed" Background="{StaticResource OverlayBrush}" />
+        <!-- só aparece quando há mudança marcada e ainda não aplicada -->
+        <Border x:Name="ApplyBar" Grid.Row="1" Visibility="Collapsed" Margin="40,0,40,16" Padding="16,10" CornerRadius="12"
+                Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Descartar" Style="{StaticResource GhostButton}" Click="DiscardButton_Click" Padding="16,6"
+                            ToolTip="Volta as marcações para como o PC está agora, sem mudar nada" />
+                    <Button Content="Aplicar" Style="{StaticResource PrimaryButton}" Click="ApplyButton_Click" Padding="24,7" Margin="10,0,0,0" />
+                </StackPanel>
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="PendingText" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,18,0" />
+                    <CheckBox x:Name="RestorePointBox" Content="Criar ponto de restauração antes" IsChecked="True" VerticalAlignment="Center" />
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <ctl:ProgressPanel x:Name="ProgressView" Grid.RowSpan="2" Visibility="Collapsed" Background="{StaticResource OverlayBrush}" />
     </Grid>
 </UserControl>

@@ -22,7 +22,7 @@ public partial class TweaksPage : UserControl
     {
         InitializeComponent();
         TitleText.Text = title;
-        SubtitleText.Text = subtitle;
+        SubtitleText.Text = subtitle + " Tudo volta pela Central Desfazer.";
         _categories = categories;
 
         ProgressView.StopRequested += (_, _) => _cts?.Cancel();
@@ -34,48 +34,63 @@ public partial class TweaksPage : UserControl
         Loaded += (_, _) => BuildRows();
         BuildFilters();
         BuildLevels();
-        BuildMarks();
-        BuildViews();
+        var (searchBox, search) = MBExtreme.UI.Controls.CompactPick.Search("Buscar ajuste...", 280);
+        SearchBox = search;
+        SearchBox.TextChanged += SearchBox_TextChanged;
+        SearchHost.Child = searchBox;
     }
+
+    private TextBox SearchBox { get; set; } = new();
+    private TweakLevel? _level;
 
     private bool _byArea = true;
 
-    /// <summary>"Marcar": Recomendados, Seguros, Moderados, Avançados, Todos e Nenhum.</summary>
-    private void BuildMarks()
+    /// <summary>"Mais opções": marcar por grupo, ver por parte do Windows ou peça do PC, restaurar originais e especialista.</summary>
+    private void MoreButton_Click(object sender, RoutedEventArgs e)
     {
-        MarkHost.Children.Clear();
-        MarkHost.Children.Add(new TextBlock { Text = "Marcar:", Foreground = (Brush)FindResource("MutedBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6) });
-        foreach (var (tag, title) in new[] { ("Recommended", "Recomendados"), ("Safe", "Seguros"), ("Moderate", "Moderados"), ("Advanced", "Avançados"), ("All", "Todos"), ("None", "Nenhum") })
+        var menu = new ContextMenu { Style = (Style)FindResource("DarkMenu"), PlacementTarget = MoreButton, Placement = PlacementMode.Bottom };
+        MenuItem Item(string text, Action click, bool isChecked = false)
         {
-            var button = new Button { Content = title, Tag = tag, Style = (Style)FindResource("GhostButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 6, 6) };
-            button.Click += RecommendedButton_Click;
-            MarkHost.Children.Add(button);
+            var item = new MenuItem { Header = text, Style = (Style)FindResource("DarkMenuItem"), IsChecked = isChecked };
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+            return item;
         }
+        void Title(string text) => menu.Items.Add(new TextBlock
+        {
+            Text = text, FontSize = 11.5, Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(10, 8, 10, 4),
+        });
+        Title("Marcar");
+        foreach (var (tag, title) in new[] { ("Recommended", "Recomendados"), ("Safe", "Só os seguros"), ("Moderate", "Moderados"), ("Advanced", "Avançados"), ("All", "Todos"), ("None", "Nenhum") })
+            Item(title, () => Mark(tag));
+        Title("Ver por");
+        Item("Parte do Windows", () => { _byArea = true; ApplyFilter(); }, _byArea);
+        Item("Peça do PC", () => { _byArea = false; ApplyFilter(); }, !_byArea);
+        menu.Items.Add(new Separator { Margin = new Thickness(6, 4, 6, 4), Background = (Brush)FindResource("BorderBrush") });
+        Item("Restaurar originais", () => RestoreButton_Click(this, new RoutedEventArgs()));
+        Item("Fazer com um especialista", Specialist.Open).ToolTip = "Um técnico da MB InfoArt otimiza o seu PC pelo acesso remoto (incluso nos planos anuais)";
+        menu.IsOpen = true;
     }
 
-    /// <summary>"Ver por": parte do Windows (Privacidade, Explorador...) ou peça do PC (CPU, GPU...).</summary>
-    private void BuildViews()
+    /// <summary>Quantos interruptores estão diferentes do PC agora; a barra de Aplicar só aparece quando há alguma.</summary>
+    private void UpdatePending()
     {
-        ViewHost.Children.Clear();
-        ViewHost.Children.Add(new TextBlock { Text = "Ver por:", Foreground = (Brush)FindResource("MutedBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 8) });
-        var chips = new List<ToggleButton>();
-        foreach (var (byArea, title) in new[] { (true, "Parte do Windows"), (false, "Peça do PC") })
-        {
-            var chip = new ToggleButton { Style = (Style)FindResource("ChipToggle"), Content = title, IsChecked = byArea == _byArea, Tag = byArea };
-            chip.Click += (_, _) =>
-            {
-                _byArea = (bool)chip.Tag;
-                foreach (var c in chips) c.IsChecked = (bool)c.Tag == _byArea;
-                ApplyFilter();
-            };
-            chips.Add(chip);
-            ViewHost.Children.Add(chip);
-        }
+        int pending = _states.Count(x => _boxes.TryGetValue(x.Tweak, out var box) && (box.IsChecked == true) != (x.Applied == true));
+        ApplyBar.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PendingText.Text = TweakSelection.PendingText(pending);
+    }
+
+    private void UpdateCounter()
+    {
+        string counter = TweakFilter.Counter(_states.Count(x => x.Applied == true), _states.Count);
+        CounterText.Text = _level is { } level ? counter + " · " + TweakSelection.LevelHint(level) : counter;
     }
 
     private void DiscardButton_Click(object sender, RoutedEventArgs e)
     {
         StatusText.Text = "Marcações descartadas: a lista mostra como o PC está agora.";
+        _level = null;
+        foreach (var level in LevelHost.Children.OfType<RadioButton>()) level.IsChecked = false;
         StatusText.Foreground = (Brush)FindResource("MutedBrush");
         BuildRows();
     }
@@ -85,17 +100,13 @@ public partial class TweaksPage : UserControl
     {
         LevelHost.Children.Clear();
         string group = "levels-" + Guid.NewGuid().ToString("N");
-        foreach (var (level, title, hint, glyph) in new[]
+        foreach (var level in new[] { TweakLevel.Basic, TweakLevel.Advanced, TweakLevel.Extreme })
         {
-            (TweakLevel.Basic, "Básico", "só risco baixo · seguro", "\uE73E"),
-            (TweakLevel.Advanced, "Avançado", "baixo e médio · mais desempenho", "\uE945"),
-            (TweakLevel.Extreme, "Extreme", "tudo, inclusive risco alto", "\uE7C1"),
-        })
-        {
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
-            text.Children.Add(new TextBlock { Text = hint, FontSize = 10.5, Opacity = 0.62, Margin = new Thickness(0, 1, 0, 0) });
-            var button = new RadioButton { Content = text, Tag = glyph, GroupName = group, Style = (Style)FindResource("ToolTab") };
+            var button = new RadioButton
+            {
+                Content = TweakSelection.LevelTitle(level), GroupName = group, Style = (Style)FindResource("ChipToggle"),
+                Margin = new Thickness(0, 0, 6, 0), ToolTip = TweakSelection.LevelHint(level),
+            };
             var l = level;
             button.Checked += (_, _) => MarkLevel(l);
             LevelHost.Children.Add(button);
@@ -112,9 +123,11 @@ public partial class TweaksPage : UserControl
             box.IsChecked = on;
             if (on) marked++;
         }
-        string name = level switch { TweakLevel.Basic => "Básico", TweakLevel.Advanced => "Avançado", _ => "Extreme" };
-        StatusText.Text = $"Nível {name}: {marked} otimização(ões) marcada(s). Revise e clique em Aplicar.";
-        StatusText.Foreground = (Brush)FindResource(level == TweakLevel.Extreme ? "WarnBrush" : "MutedBrush");
+        _level = level;
+        UpdateCounter();
+        UpdatePending();
+        StatusText.Text = level == TweakLevel.Extreme ? "Extreme inclui ajustes de risco alto. Confira a lista antes de aplicar." : "";
+        StatusText.Foreground = (Brush)FindResource("WarnBrush");
     }
 
     /// <summary>Chips por objetivo (só na tela com várias categorias; nas telas de uma categoria fica só a busca).</summary>
@@ -216,7 +229,7 @@ public partial class TweaksPage : UserControl
         RowsHost.Children.Clear();
         _boxes.Clear();
         _states = states;
-        CounterText.Text = TweakFilter.Counter(states.Count(x => x.Applied == true), states.Count);
+        UpdateCounter();
         CounterText.ToolTip = "Otimizações desta tela que já estão aplicadas no PC.";
         if (_categories.Length > 1 && source.Count < AppServices.Tweaks.Count)
             RowsHost.Children.Add(new TextBlock
@@ -225,7 +238,12 @@ public partial class TweaksPage : UserControl
                 FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 8), Foreground = (Brush)FindResource("WarnBrush"),
             });
         foreach (var (tweak, applied) in states)
-            _boxes[tweak] = new CheckBox { IsChecked = applied == true };
+        {
+            var box = new CheckBox { IsChecked = applied == true };
+            box.Checked += (_, _) => UpdatePending();
+            box.Unchecked += (_, _) => UpdatePending();
+            _boxes[tweak] = box;
+        }
 
         EmptyText = new TextBlock
         {
@@ -233,6 +251,7 @@ public partial class TweaksPage : UserControl
             Foreground = (Brush)FindResource("MutedBrush"), Visibility = Visibility.Collapsed,
         };
         ApplyFilter();
+        UpdatePending();
     }
 
     private TextBlock EmptyText { get; set; } = new();
@@ -322,22 +341,18 @@ public partial class TweaksPage : UserControl
     };
 
     /// <summary>Recomendados, Seguros (risco baixo), Moderados (médio), Avançados (alto), Todos ou Nenhum.</summary>
-    private void RecommendedButton_Click(object sender, RoutedEventArgs e)
+    private void Mark(string tag)
     {
-        string tag = (sender as FrameworkElement)?.Tag as string ?? "Recommended";
         if (tag == "None")
         {
-            foreach (var (_, box) in _boxes) box.IsChecked = false;
-            StatusText.Text = "Nada marcado.";
-            StatusText.Foreground = (Brush)FindResource("MutedBrush");
+            foreach (var (_, box) in _boxes) if (box.IsEnabled) box.IsChecked = false;
+            StatusText.Text = "";
             return;
         }
         var group = Enum.Parse<TweakGroup>(tag);
-        int marked = 0;
         foreach (var (tweak, box) in _boxes)
-            if (TweakSelection.InGroup(tweak, group) && box.IsEnabled) { box.IsChecked = true; marked++; }
-        StatusText.Text = $"{TweakSelection.Title(group)}: {marked} marcado(s). Clique em Aplicar alterações para confirmar.";
-        StatusText.Foreground = (Brush)FindResource("MutedBrush");
+            if (TweakSelection.InGroup(tweak, group) && box.IsEnabled) box.IsChecked = true;
+        StatusText.Text = "";
     }
 
     private async void ApplyButton_Click(object sender, RoutedEventArgs e)
@@ -433,6 +448,4 @@ public partial class TweaksPage : UserControl
         }
     }
 
-    /// <summary>"Otimize com um especialista": abre a página dos pacotes no site.</summary>
-    private void SpecialistButton_Click(object sender, RoutedEventArgs e) => Specialist.Open();
 }

@@ -94,10 +94,12 @@ public sealed partial class ProgramsPage : ToolPageBase
         again.Click += async (_, _) => await SearchAsync();
         var stop = CompactPick.Button("Parar");
         stop.Click += (_, _) => _cts?.Cancel();
-        foreach (var b in new[] { update, install, again, stop }) { DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
-        var chips = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-        bar.Children.Add(chips);
+        // os botões ficam na altura deles (antes esticavam até a altura dos filtros e viravam colunas gigantes)
+        foreach (var b in new[] { update, install, again, stop }) { b.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
+        bar.Children.Add(new FrameworkElement());
         Body.Children.Add(bar);
+        // filtros numa fileira própria, logo acima da lista que eles filtram
+        var chips = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
 
         if (upgrades.Count > 0)
         {
@@ -112,6 +114,7 @@ public sealed partial class ProgramsPage : ToolPageBase
         }
 
         Body.Children.Add(Section("INSTALAR FERRAMENTAS ÚTEIS"));
+        Body.Children.Add(chips);
         var grid = CompactPick.Grid(6, 250);
         var chipList = new List<System.Windows.Controls.Primitives.ToggleButton>();
         var cats = new[] { "Todos" }.Concat(WingetService.Catalog.Select(a => a.Category).Distinct().OrderBy(c => c)).ToList();

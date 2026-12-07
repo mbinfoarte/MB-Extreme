@@ -260,7 +260,8 @@ public partial class App : Application
         Shutdown(1);
     }
 
-    private static void LogOnly(Exception exception)
+    /// <summary>Grava no erro.log sem mostrar janela (erros que a tela já explicou com um texto simples).</summary>
+    internal static void LogOnly(Exception exception)
     {
         try
         {

@@ -44,6 +44,24 @@ public enum PostInstallProfile { Light, Balanced, Extreme }
 
 public static class TweakSelection
 {
+    /// <summary>Texto da barra de aplicar: "1 mudança", "3 mudanças".</summary>
+    public static string PendingText(int count) => count == 1 ? "1 mudança" : $"{count} mudanças";
+
+    public static string LevelTitle(TweakLevel level) => level switch
+    {
+        TweakLevel.Basic => "Básico",
+        TweakLevel.Advanced => "Avançado",
+        _ => "Extreme",
+    };
+
+    /// <summary>Uma linha curta do que cada nível marca.</summary>
+    public static string LevelHint(TweakLevel level) => level switch
+    {
+        TweakLevel.Basic => "Básico marca só o que é seguro",
+        TweakLevel.Advanced => "Avançado marca risco baixo e médio",
+        _ => "Extreme marca tudo, inclusive risco alto",
+    };
+
     public static string Title(TweakGroup g) => g switch
     {
         TweakGroup.Recommended => "Recomendados",

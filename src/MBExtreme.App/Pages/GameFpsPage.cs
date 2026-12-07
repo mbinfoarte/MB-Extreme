@@ -40,7 +40,8 @@ public sealed class GameFpsPage : ToolPageBase
     private string? _gpuName;
 
     public GameFpsPage() : base("Jogo (FPS)",
-        "Meça um jogo de verdade: abra o jogo, clique em Iniciar captura, jogue um trecho (2 a 3 minutos) e clique em Parar. O relatório mostra FPS médio, 1% e 0,1% piores, o gráfico de tempo de cada quadro (os picos são engasgos), a temperatura e o uso do PC. A medição lê eventos do Windows, sem injetar nada no jogo, e precisa de administrador. Em tela cheia exclusiva pode falhar: prefira janela sem borda.")
+        "Abra o jogo, clique em Iniciar captura, jogue 2 a 3 minutos e clique em Parar.",
+        "O relatório mostra FPS médio, 1% e 0,1% piores, o tempo de cada quadro (os picos são engasgos), a temperatura e o uso do PC. A medição lê eventos do Windows, sem mexer no jogo, e precisa de administrador. Em tela cheia exclusiva pode falhar: prefira janela sem borda.")
     {
         _start = AddButton("Iniciar captura", (_, _) => Start());
         _stop = AddButton("Parar e analisar", async (_, _) => await StopAsync(), false);

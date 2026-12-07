@@ -24,7 +24,8 @@ internal sealed class MbKbmPage : MbControlPageBase
     private readonly List<Action> _refresh = new();
     private readonly TextBlock _presetState = new() { FontSize = 12, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
 
-    public MbKbmPage() : base("Teclado e mouse → controle", "Jogue com mouse e teclado em jogos que só aceitam controle. O MB cria um controle virtual: as teclas viram botões e o mouse vira o analógico direito (a mira).")
+    public MbKbmPage() : base("Teclado e mouse → controle", "Jogue com teclado e mouse em jogos que só aceitam controle.",
+        "O MB cria um controle virtual: as teclas viram botões e o mouse vira o analógico direito (a mira).")
     {
         _save.Tick += (_, _) => { _save.Stop(); AppServices.Settings.Save(); };
 
@@ -35,7 +36,7 @@ internal sealed class MbKbmPage : MbControlPageBase
             Child = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xD1, 0xA1)),
-                Text = "Em jogos online com mira assistida (Call of Duty, Fortnite e outros), usar mouse fingindo ser controle é tratado como trapaça e pode banir a conta. Use em jogos offline ou sem mira assistida.",
+                Text = "⚠ Em jogos online com mira assistida (Call of Duty, Fortnite), usar mouse como controle pode ser visto como trapaça e banir a conta.",
             },
         };
         Body.Children.Add(warn);

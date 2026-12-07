@@ -37,7 +37,7 @@ public sealed class DiskMapPage : UserControl
         for (int i = 0; i < 5; i++) root.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         var head = new StackPanel();
         head.Children.Add(new TextBlock { Text = "Mapa do disco", FontSize = 28, FontWeight = FontWeights.SemiBold });
-        head.Children.Add(new TextBlock { Text = "Descubra quais pastas e arquivos estão enchendo o disco. Clique num disco, depois clique num bloco para entrar e use Voltar para subir. Esta tela só lê: nada é apagado ou mudado.", Foreground = muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
+        head.Children.Add(new TextBlock { Text = "Quais pastas estão enchendo o disco. Clique num bloco para entrar e em Voltar para subir. Só lê: nada é apagado.", Foreground = muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
         root.Children.Add(head);
         Grid.SetRow(_drives, 1);
         root.Children.Add(_drives);
@@ -78,7 +78,15 @@ public sealed class DiskMapPage : UserControl
 
         Content = root;
         _canvas.SizeChanged += (_, _) => Draw();
-        Loaded += (_, _) => { if (_drives.Children.Count == 0) FillDrives(); };
+        // abre já lendo o disco do Windows (antes ficava um quadro grande vazio até escolher o disco); sair da tela para a leitura
+        Loaded += async (_, _) =>
+        {
+            if (_drives.Children.Count > 0) return;
+            FillDrives();
+            string system = System.IO.Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) is { Length: > 0 } r ? r : "C:\\";
+            if (Directory.Exists(system)) await ScanAsync(system);
+        };
+        Unloaded += (_, _) => _cts?.Cancel();
         foreach (var (kind, color) in Colors)
         {
             var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0) };
@@ -115,7 +123,7 @@ public sealed class DiskMapPage : UserControl
             }
             catch (IOException) { }
         }
-        _status.Text = "Clique num disco para ler. O disco do Windows pode levar de 1 a 5 minutos.";
+        _status.Text = "Clique num disco para ler outro. O disco do Windows pode levar de 1 a 5 minutos.";
     }
 
     private void ChooseFolder()
@@ -130,11 +138,18 @@ public sealed class DiskMapPage : UserControl
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
         _trail.Clear();
+        _current = null;
         _canvas.Children.Clear();
         _side.Children.Clear();
         _path.Text = root;
         var clock = Stopwatch.StartNew();
         _status.Text = "Lendo " + root + "...";
+        _canvas.Children.Add(new TextBlock
+        {
+            Text = $"Lendo {root.TrimEnd('\\')}... os blocos aparecem aqui quando terminar (o disco do Windows pode levar alguns minutos).",
+            Foreground = (Brush)Application.Current.FindResource("MutedBrush"), FontSize = 13, TextWrapping = TextWrapping.Wrap, Width = 420,
+            Margin = new Thickness(18),
+        });
         try
         {
             var node = await Task.Run(() => DiskMap.Scan(root, UiProgress.Text(p => _status.Text = "Lendo " + p), token));
@@ -175,8 +190,9 @@ public sealed class DiskMapPage : UserControl
 
     private void Draw()
     {
+        if (_current is null) return;   // sem mapa ainda: mantém o aviso "Lendo..."
         _canvas.Children.Clear();
-        if (_current is null || _canvas.ActualWidth < 10) return;
+        if (_canvas.ActualWidth < 10) return;
         var items = _current.Children.Where(c => c.Size > 0).ToList();
         var rects = DiskMap.Layout(items.Select(c => c.Size).ToList(), new MapRect(0, 0, _canvas.ActualWidth, _canvas.ActualHeight));
         for (int i = 0; i < items.Count; i++)

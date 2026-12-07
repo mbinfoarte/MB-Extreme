@@ -145,7 +145,7 @@ public class CentralRedeAoVivoTests
     public void Menu_tem_os_modulos_novos_e_otimizar_ficou_enxuto()
     {
         var side = NavigationMap.Sidebar.SelectMany(sec => sec.Items).Select(i => i.Key).ToList();
-        foreach (string k in new[] { "hub-disks", "hub-drivers", "hub-memoria", "netcenter" }) Assert.Contains(k, side);
+        foreach (string k in new[] { "hub-disks", "hub-drivers", "memory", "netcenter" }) Assert.Contains(k, side);
         var pt = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
         // grupos com título em ordem alfabética, e os itens de cada grupo também
         var groups = NavigationMap.Sidebar.Where(sec => sec.Header.Length > 0).ToList();
@@ -154,7 +154,9 @@ public class CentralRedeAoVivoTests
         Assert.Equal(new[] { "hub-startup", "hub-clean", "tweaks-all", "repair" }, NavigationMap.Hubs["hub-otimizar"].Select(t => t.Key));
         Assert.Equal(new[] { "hub-disks" }, NavigationMap.HubPath("diskmgr"));
         Assert.Equal(new[] { "hub-drivers" }, NavigationMap.HubPath("bios-tune"));
-        Assert.Equal(new[] { "hub-memoria" }, NavigationMap.HubPath("memory"));
+        // Memória virou uma tela só (as abas "Raio-X" e "Pentes e uso" se juntaram)
+        Assert.Empty(NavigationMap.HubPath("memory"));
+        Assert.False(NavigationMap.Hubs.ContainsKey("hub-memoria"));
     }
 
     [Theory]

@@ -33,7 +33,8 @@ public sealed class MouseAimPage : ToolPageBase
     private readonly Button _pollButton;
 
     public MouseAimPage() : base("Mira do mouse",
-        "Deixa a mira do mouse igual em todo jogo de tiro: mostra quantos centímetros de mouse dão uma volta, sugere a sensibilidade para o seu estilo, converte de um jogo para outro e confere o Windows e o mouse. Não dá auxílio de mira: isso o jogo só dá para controle.")
+        "Deixa a mira do mouse igual em todo jogo de tiro.",
+        "Mostra quantos centímetros de mouse dão uma volta, sugere a sensibilidade para o seu estilo, converte de um jogo para outro e confere o Windows e o mouse. Não dá auxílio de mira: isso o jogo só dá para controle.")
     {
         foreach (var g in MouseAim.Games) { _game.Items.Add(g.Name); _toGame.Items.Add(g.Name); }
         _game.SelectedIndex = 0;

@@ -172,6 +172,7 @@ internal sealed class HealthWheelView : Grid
             var s = _spots[i];
             var host = new Grid { Width = LabelWidth + 40 };
             actions.HorizontalAlignment = s.LabelSide > 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            if (s.LabelSide < 0) actions.Margin = new Thickness(0, 0, -6, 0);   // o último botão encosta na borda do nome (tira o espaço que sobra depois dele)
             host.Children.Add(actions);
             Canvas.SetLeft(host, s.LabelSide > 0 ? s.X + LabelGap : s.X - LabelGap - LabelWidth - 40);
             Canvas.SetTop(host, s.Y + 20);
@@ -281,12 +282,13 @@ internal sealed class HealthWheelView : Grid
                 var glyph = Text(o._nodes[i].Glyph, 20, on ? Colors.White : color, FontWeights.Normal, 0, TextAlignment.Left, this, "Segoe MDL2 Assets");
                 dc.DrawText(glyph, new Point(s.X - glyph.Width / 2, s.Y - glyph.Height / 2));
 
+                // monta sempre alinhado à esquerda (o corte com "..." fica no fim) e, do lado esquerdo da roda, encosta o texto à direita
                 double left = s.LabelSide > 0 ? s.X + LabelGap : s.X - LabelGap - LabelWidth;
-                var align = s.LabelSide > 0 ? TextAlignment.Left : TextAlignment.Right;
-                var name = Text(o._nodes[i].Title, 13, on || sel ? Yellow : Color.FromRgb(0xE6, 0xE6, 0xE6), on || sel ? FontWeights.Bold : FontWeights.Normal, LabelWidth, align, this);
-                dc.DrawText(name, new Point(left, s.Y - 19));
-                var status = Text(o._nodes[i].Status, 12, o.StatusColor(i), FontWeights.Normal, LabelWidth, align, this);
-                dc.DrawText(status, new Point(left, s.Y + 1));
+                double X(FormattedText t) => s.LabelSide > 0 ? left : left + LabelWidth - Math.Min(t.Width, LabelWidth);
+                var name = Text(o._nodes[i].Title, 13, on || sel ? Yellow : Color.FromRgb(0xE6, 0xE6, 0xE6), on || sel ? FontWeights.Bold : FontWeights.Normal, LabelWidth, TextAlignment.Left, this);
+                dc.DrawText(name, new Point(X(name), s.Y - 19));
+                var status = Text(o._nodes[i].Status, 12, o.StatusColor(i), FontWeights.Normal, LabelWidth, TextAlignment.Left, this);
+                dc.DrawText(status, new Point(X(status), s.Y + 1));
             }
         }
     }

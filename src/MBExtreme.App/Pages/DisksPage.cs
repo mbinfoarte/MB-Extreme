@@ -49,6 +49,7 @@ public sealed class DisksPage : ToolPageBase
     {
         _actions = actions;
         AddButton("Atualizar", async (_, _) => await ReloadAllAsync(), false);
+        _stats.Content = Muted("Lendo a saúde dos discos...");   // a leitura do SMART pode levar alguns segundos
         Body.Children.Add(_stats);
         Body.Children.Add(_bench);
         Body.Children.Add(_cardHost);
@@ -106,6 +107,7 @@ public sealed class DisksPage : ToolPageBase
         }
         catch (IOException ex)
         {
+            _stats.Content = null;
             SetStatus("Não foi possível ler a saúde dos discos: " + ex.Message, "WarnBrush");
         }
     }

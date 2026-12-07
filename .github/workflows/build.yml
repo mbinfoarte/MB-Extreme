@@ -129,3 +129,25 @@ jobs:
           $base = if ($env:DOWNLOAD_BASE) { $env:DOWNLOAD_BASE.TrimEnd('/') } else { "https://github.com/$repo/releases/download/beta-${{ github.run_number }}" }
           $manifest = @{ build = [int]"${{ github.run_number }}"; version = "0.9.${{ github.run_number }}"; url = "$base/MBExtreme-Setup.exe"; sha256 = $sha; size = (Get-Item $setup).Length; notes = "Nova compilação do MB Extreme."; minimumBuild = 0 } | ConvertTo-Json
           Invoke-RestMethod -Method Post -Uri "$($env:UPDATE_URL.TrimEnd('/'))/v1/admin/app/latest" -Headers @{ Authorization = "Bearer $env:UPDATE_TOKEN" } -ContentType "application/json" -Body $manifest
+
+      # fotos de todas as telas para revisar os layouts (não atrasa nem bloqueia a versão publicada acima)
+      - name: Fotos das telas
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\fotos"
+          $p = Start-Process -FilePath out\MBExtreme.exe -ArgumentList "--fotos-das-telas", "`"$dir`"" -PassThru
+          if (-not $p.WaitForExit(1380000)) { $p.Kill() }
+          $log = Join-Path $env:APPDATA "MBExtreme\erro.log"
+          if (Test-Path $log) { Copy-Item $log "$dir\erro.log" }
+          Get-ChildItem $dir -Filter *.png | Measure-Object | ForEach-Object { "Fotos: $($_.Count)" }
+
+      - name: Guardar as fotos das telas
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos-das-telas
+          path: ${{ runner.temp }}/fotos
+          retention-days: 14

@@ -31,6 +31,20 @@ public partial class App : Application
             return;
         }
 
+        // Fotos das telas (só no GitHub Actions): abre cada tela, salva uma foto e fecha. Sem login, sem janela principal.
+        if (ScreenTour.Requested(e.Args))
+        {
+            TourMode = true;
+            StartupUri = null;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                try { await ScreenTour.RunAsync(e.Args[1]); }
+                finally { Shutdown(0); }
+            }));
+            return;
+        }
+
         // Tarefa agendada da limpeza semanal: roda sem janela e sai.
         if (e.Args.Any(a => a.Equals(MBExtreme.Core.Cleanup.WeeklyRoutine.Argument, StringComparison.OrdinalIgnoreCase)))
         {
@@ -219,9 +233,13 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Rodando o modo de fotos das telas (CI): erros só vão para o erro.log, sem janela de aviso.</summary>
+    internal static bool TourMode { get; private set; }
+
     private void OnDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
+        if (TourMode) { LogOnly(e.Exception); return; }
         if (e.Exception is System.Security.SecurityException or UnauthorizedAccessException)
         {
             // Falta de permissão em uma ação isolada não deve fechar o programa: grava o erro e avisa.

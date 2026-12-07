@@ -1,0 +1,130 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using MBExtreme.UI.Pages;
+
+namespace MBExtreme.UI;
+
+/// <summary>
+/// Modo de fotos das telas, só para o GitHub Actions (CI): abre cada tela do programa numa janela, tira uma foto de cada parte
+/// (rolando as telas compridas) e salva em PNG, para revisar os layouts sem um Windows na mão. Não deixa mexer em nada:
+/// a janela fecha sozinha no fim. Fora do CI o argumento é ignorado.
+/// </summary>
+internal static class ScreenTour
+{
+    public const string Argument = "--fotos-das-telas";
+    private const int Width = 1180, Height = 860, MaxShotsPerPage = 4;
+
+    /// <summary>Só vale dentro do GitHub Actions.</summary>
+    public static bool Requested(string[] args) =>
+        args.Length >= 2 && args[0] == Argument && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+
+    /// <summary>Todas as telas finais: as do menu, as abas dos módulos (e abas de abas) e as do Painel de ferramentas.</summary>
+    public static IReadOnlyList<string> Keys()
+    {
+        var keys = new List<string>();
+        void Add(string key)
+        {
+            if (key is "admin" or "admin-site" or "admin-live" or "service" || keys.Contains(key)) return;   // telas do administrador ficam de fora
+            if (NavigationMap.Hubs.TryGetValue(key, out var tabs)) { foreach (var t in tabs) Add(t.Key); return; }
+            keys.Add(key);
+        }
+        foreach (var item in NavigationMap.Sidebar.SelectMany(s => s.Items)) Add(item.Key);
+        foreach (var tile in NavigationMap.Modules.SelectMany(m => m.Tiles)) Add(tile.Key);
+        return keys;
+    }
+
+    public static async Task RunAsync(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var host = new ContentControl();
+        var window = new Window
+        {
+            Title = "MB Extreme · fotos das telas", Width = Width, Height = Height, WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Background = (Brush)Application.Current.FindResource("BgBrush"), Foreground = (Brush)Application.Current.FindResource("TextBrush"),
+            Content = new Border { Padding = new Thickness(24, 16, 24, 16), Child = host },
+        };
+        window.Show();
+        var log = new List<string>();
+        int n = 0;
+        foreach (string key in Keys())
+        {
+            n++;
+            string name = $"{n:000}-{Safe(key)}";
+            try
+            {
+                host.Content = key switch
+                {
+                    "home" => new DashboardPage(),
+                    "live" => new DashboardPage(live: true),
+                    _ => MainWindow.CreateInner(key, NavigationMap.TileOf(key)),
+                };
+                await Task.Delay(2500);   // a tela carrega listas e sensores
+                int shots = 0;
+                var scroll = FindScroll(host);
+                while (true)
+                {
+                    Save(window, Path.Combine(folder, shots == 0 ? name + ".png" : $"{name}-{shots + 1}.png"));
+                    shots++;
+                    if (scroll is null || shots >= MaxShotsPerPage || scroll.VerticalOffset + scroll.ViewportHeight >= scroll.ExtentHeight - 1) break;
+                    scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scroll.ViewportHeight - 60);
+                    await Task.Delay(400);
+                }
+                log.Add($"{name}: {shots} foto(s)");
+            }
+            catch (Exception ex)
+            {
+                log.Add($"{name}: erro ao abrir ({ex.GetType().Name}: {ex.Message})");
+            }
+            finally
+            {
+                host.Content = null;
+            }
+        }
+        File.WriteAllLines(Path.Combine(folder, "lista.txt"), log);
+        window.Close();
+    }
+
+    private static string Safe(string key) => string.Concat(key.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '_'));
+
+    /// <summary>A rolagem principal da tela: o maior ScrollViewer que rola na vertical.</summary>
+    private static ScrollViewer? FindScroll(DependencyObject root)
+    {
+        ScrollViewer? best = null;
+        double bestArea = 0;
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (current is ScrollViewer sv && sv.ExtentHeight > sv.ViewportHeight + 1 && sv.ActualWidth * sv.ActualHeight > bestArea)
+            {
+                best = sv;
+                bestArea = sv.ActualWidth * sv.ActualHeight;
+            }
+            int count = VisualTreeHelper.GetChildrenCount(current);
+            for (int i = 0; i < count; i++) stack.Push(VisualTreeHelper.GetChild(current, i));
+        }
+        return best;
+    }
+
+    private static void Save(Window window, string path)
+    {
+        window.UpdateLayout();
+        if (window.Content is not FrameworkElement content || content.ActualWidth < 1) return;
+        var bitmap = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(window.Background, null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+            dc.DrawRectangle(new VisualBrush(content), null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+        }
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
+}

@@ -47,12 +47,15 @@ internal static class ScreenTour
             Content = new Border { Padding = new Thickness(24, 16, 24, 16), Child = host },
         };
         window.Show();
-        var log = new List<string>();
+        string logFile = Path.Combine(folder, "lista.txt");
+        void Log(string line) { try { File.AppendAllText(logFile, line + Environment.NewLine); } catch (IOException) { } }
+        Log("Começou: " + Keys().Count + " telas");
         int n = 0;
         foreach (string key in Keys())
         {
             n++;
             string name = $"{n:000}-{Safe(key)}";
+            Log(name + ": abrindo");
             try
             {
                 host.Content = key switch
@@ -72,18 +75,18 @@ internal static class ScreenTour
                     scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scroll.ViewportHeight - 60);
                     await Task.Delay(400);
                 }
-                log.Add($"{name}: {shots} foto(s)");
+                Log($"{name}: {shots} foto(s)");
             }
             catch (Exception ex)
             {
-                log.Add($"{name}: erro ao abrir ({ex.GetType().Name}: {ex.Message})");
+                Log($"{name}: erro ao abrir ({ex.GetType().Name}: {ex.Message})");
             }
             finally
             {
                 host.Content = null;
             }
         }
-        File.WriteAllLines(Path.Combine(folder, "lista.txt"), log);
+        Log("Terminou");
         window.Close();
     }
 

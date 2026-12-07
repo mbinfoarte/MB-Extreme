@@ -137,10 +137,12 @@ jobs:
         shell: pwsh
         run: |
           $dir = "$env:RUNNER_TEMP\fotos"
+          New-Item -ItemType Directory -Force $dir | Out-Null
           $p = Start-Process -FilePath out\MBExtreme.exe -ArgumentList "--fotos-das-telas", "`"$dir`"" -PassThru
-          if (-not $p.WaitForExit(1380000)) { $p.Kill() }
+          if (-not $p.WaitForExit(1380000)) { $p.Kill(); "O modo de fotos passou do tempo e foi fechado." }
           $log = Join-Path $env:APPDATA "MBExtreme\erro.log"
-          if (Test-Path $log) { Copy-Item $log "$dir\erro.log" }
+          if (Test-Path $log) { Copy-Item $log "$dir\erro.log"; Get-Content $log -Tail 80 }
+          if (Test-Path "$dir\lista.txt") { Get-Content "$dir\lista.txt" -Tail 20 }
           Get-ChildItem $dir -Filter *.png | Measure-Object | ForEach-Object { "Fotos: $($_.Count)" }
 
       - name: Guardar as fotos das telas

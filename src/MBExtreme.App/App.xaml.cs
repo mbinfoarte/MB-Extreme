@@ -10,6 +10,7 @@ public partial class App : Application
 {
     public App()
     {
+        TourMode = ScreenTour.Requested(Environment.GetCommandLineArgs().Skip(1).ToArray());
         DispatcherUnhandledException += OnDispatcherException;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Report(e.ExceptionObject as Exception);
     }
@@ -34,7 +35,6 @@ public partial class App : Application
         // Fotos das telas (só no GitHub Actions): abre cada tela, salva uma foto e fecha. Sem login, sem janela principal.
         if (ScreenTour.Requested(e.Args))
         {
-            TourMode = true;
             StartupUri = null;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Dispatcher.BeginInvoke(new Action(async () =>
@@ -290,6 +290,7 @@ public partial class App : Application
             // Sem onde gravar: só mostrar a mensagem.
         }
 
+        if (TourMode) return;   // fotos das telas no CI: ninguém para clicar em OK
         MessageBox.Show(
             "O MB Extreme encontrou um erro e precisa fechar.\n\n" + (exception?.Message ?? "Erro desconhecido") + where,
             "MB Extreme", MessageBoxButton.OK, MessageBoxImage.Error);

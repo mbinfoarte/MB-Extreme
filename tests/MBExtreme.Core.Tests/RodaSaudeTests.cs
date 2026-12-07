@@ -96,4 +96,48 @@ public class RodaSaudeTests
         Assert.Equal(count, spots.Count);
         Assert.All(spots, s => { Assert.InRange(s.X, 0, 900); Assert.InRange(s.Y, 0, 600); });
     }
+
+    private static Finding Auto(string id, Severity sev) => new(id, "Achado " + id, "", sev, new FixPlan("corrige", () => Array.Empty<MBExtreme.Core.Operations.IOperation>()));
+
+    [Fact]
+    public void Botao_do_centro()
+    {
+        Assert.Equal(CenterAction.Stop, HealthWheel.Center(analyzing: true, fixing: false, 3));
+        Assert.Equal(CenterAction.None, HealthWheel.Center(false, fixing: true, 3));
+        Assert.Equal(CenterAction.Fix, HealthWheel.Center(false, false, 2));
+        Assert.Equal(CenterAction.Analyze, HealthWheel.Center(false, false, 0));
+    }
+
+    [Fact]
+    public void Corrigir_do_centro_leva_problemas_e_atencoes_automaticos_menos_ignorados()
+    {
+        var runs = new CheckRun?[]
+        {
+            Run(CheckStatus.Done, Auto("a", Severity.Problem), Auto("b", Severity.Warning), Auto("c", Severity.Info)),
+            Run(CheckStatus.Done, new Finding("d", "Antivírus", "", Severity.Problem, new FixPlan("abre", Page: "security"))),
+            null,
+        };
+        var fixes = HealthWheel.CenterFixes(runs, new HashSet<string> { "b" });
+        Assert.Equal(new[] { "a" }, fixes.Select(f => f.Id));
+    }
+
+    [Fact]
+    public void Acoes_de_cada_item()
+    {
+        var auto = HealthWheel.ActionsOf(Run(CheckStatus.Done, Auto("a", Severity.Warning)), None);
+        Assert.Equal(NodeMain.Fix, auto.Main);
+        Assert.True(auto.CanIgnore);
+
+        var page = HealthWheel.ActionsOf(Run(CheckStatus.Done, new Finding("d", "Antivírus", "", Severity.Problem, new FixPlan("abre", Page: "security"))), None);
+        Assert.Equal(NodeMain.Resolve, page.Main);
+        Assert.Equal("security", page.Page);
+
+        var ok = HealthWheel.ActionsOf(Run(CheckStatus.Done), None);
+        Assert.Equal(NodeActions.Nothing, ok);
+
+        var hidden = HealthWheel.ActionsOf(Run(CheckStatus.Done, Auto("a", Severity.Warning)), new HashSet<string> { "a" });
+        Assert.Equal(NodeMain.None, hidden.Main);
+        Assert.False(hidden.CanIgnore);
+        Assert.True(hidden.CanShowAgain);
+    }
 }

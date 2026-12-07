@@ -124,8 +124,8 @@ public partial class DnsPage : UserControl
     {
         try
         {
-            await DnsApplier.ApplyAsync(provider);
-            SetStatus($"DNS alterado para {provider.Name}.", "OkBrush");
+            await DnsApplier.ChangeWithUndoAsync(provider);
+            SetStatus($"DNS alterado para {provider.Name}. Dá para voltar pela Central Desfazer.", "OkBrush");
         }
         catch (Exception ex)
         {
@@ -139,7 +139,7 @@ public partial class DnsPage : UserControl
     {
         try
         {
-            await DnsApplier.RestoreAsync();
+            await DnsApplier.ChangeWithUndoAsync(null);
             SetStatus("DNS voltou para automático (padrão do Windows).", "OkBrush");
         }
         catch (Exception ex)

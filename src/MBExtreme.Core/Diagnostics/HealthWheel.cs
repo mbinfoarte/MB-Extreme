@@ -5,6 +5,18 @@ namespace MBExtreme.Core.Diagnostics;
 /// <summary>Situação de um item da roda da saúde (cor do círculo e do texto).</summary>
 public enum WheelState { Pending, Ok, Attention, Bad, Unverified }
 
+/// <summary>Botão principal de um item da roda: corrigir sozinho, abrir a tela que resolve, ou nenhum.</summary>
+public enum NodeMain { None, Fix, Resolve }
+
+/// <summary>O que aparece embaixo do nome de um item depois da análise.</summary>
+public sealed record NodeActions(NodeMain Main, string? Page, bool CanIgnore, bool CanShowAgain, IReadOnlyList<Finding> Open, IReadOnlyList<Finding> Ignored)
+{
+    public static NodeActions Nothing { get; } = new(NodeMain.None, null, false, false, Array.Empty<Finding>(), Array.Empty<Finding>());
+}
+
+/// <summary>Botão do centro da roda.</summary>
+public enum CenterAction { Analyze, Fix, Stop, None }
+
 /// <summary>Onde fica um item na roda: posição do centro do círculo e de que lado vai o nome (-1 esquerda, 1 direita).</summary>
 public readonly record struct WheelSpot(double X, double Y, int LabelSide, bool Vertical);
 
@@ -60,6 +72,30 @@ public static class HealthWheel
         var worst = Open(run, ignored).OrderByDescending(f => f.Severity).FirstOrDefault();
         if (worst is not null) return Trim(worst.Title, 30);
         return run.Findings.Any(f => f.Severity >= Severity.Info && ignored.Contains(f.Id)) ? "Ignorado" : "Tudo certo";
+    }
+
+    /// <summary>Achados que o "Corrigir" do centro resolve sozinho: problemas e atenções com correção automática, menos os ignorados.</summary>
+    public static IReadOnlyList<Finding> CenterFixes(IEnumerable<CheckRun?> runs, ISet<string> ignored) =>
+        runs.Where(r => r is not null).SelectMany(r => r!.Findings)
+            .Where(f => f.IsProblem && f.Fix?.IsAutomatic == true && !ignored.Contains(f.Id)).ToList();
+
+    /// <summary>
+    /// Botão do centro: Parar durante a análise, nada durante a correção, Corrigir quando há o que corrigir sozinho e Analisar no resto.
+    /// </summary>
+    public static CenterAction Center(bool analyzing, bool fixing, int centerFixes) =>
+        analyzing ? CenterAction.Stop : fixing ? CenterAction.None : centerFixes > 0 ? CenterAction.Fix : CenterAction.Analyze;
+
+    /// <summary>Ações de um item: Corrigir (se o MB resolve sozinho) ou Resolver (abre a tela certa), Ignorar, ou Mostrar de novo.</summary>
+    public static NodeActions ActionsOf(CheckRun run, ISet<string> ignored)
+    {
+        var all = run.Findings.Where(f => f.Severity >= Severity.Info).ToList();
+        var open = all.Where(f => !ignored.Contains(f.Id)).ToList();
+        var hidden = all.Where(f => ignored.Contains(f.Id)).ToList();
+        if (open.Count == 0) return hidden.Count == 0 ? NodeActions.Nothing : NodeActions.Nothing with { CanShowAgain = true, Ignored = hidden };
+        var main = open.Any(f => f.Fix?.IsAutomatic == true) ? NodeMain.Fix : NodeMain.None;
+        string? page = open.Select(f => f.Fix?.Page).FirstOrDefault(p => p is not null);
+        if (main == NodeMain.None && page is not null) main = NodeMain.Resolve;
+        return new NodeActions(main, page, true, hidden.Count > 0, open, hidden);
     }
 
     /// <summary>Corta com reticências para caber numa linha.</summary>

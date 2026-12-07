@@ -37,6 +37,14 @@ public static class UndoCenter
                 items.Add(new UndoItem(entry, null, backup, backup ? "Volta importando a cópia do registro guardada antes." : "A cópia do registro não existe mais."));
                 continue;
             }
+            if (entry.Kind == OperationKind.Dns)
+            {
+                bool photo = entry.TargetId is { } file && Dns.DnsSnapshot.Load(file) is not null;
+                bool newer = entries.Any(e => e.Kind == OperationKind.Dns && e.Changed && !e.RolledBack && e.StartedAt > entry.StartedAt);
+                items.Add(newer ? new UndoItem(entry, null, false, "Trocado de novo depois: desfaça a mais recente.")
+                    : new UndoItem(entry, null, photo, photo ? "Volta o DNS de cada placa como estava antes." : "A foto do DNS de antes não existe mais."));
+                continue;
+            }
             items.Add(new UndoItem(entry, null, false, entry.Kind == OperationKind.Setting && entry.Message.Length > 0 ? entry.Message : IrreversibleNote(entry.Kind)));
         }
         return items;

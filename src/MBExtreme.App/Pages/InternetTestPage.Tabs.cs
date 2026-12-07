@@ -154,8 +154,7 @@ public sealed partial class InternetTestPage
     {
         try
         {
-            if (provider is null) await DnsApplier.RestoreAsync();
-            else await DnsApplier.ApplyAsync(provider);
+            await DnsApplier.ChangeWithUndoAsync(provider);
             Say(provider is null ? "DNS voltou para o automático do provedor." : $"DNS trocado para {provider.Name}. Para desfazer, use Voltar ao automático.", "OkBrush");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or System.IO.IOException)

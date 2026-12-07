@@ -73,7 +73,7 @@ Otimizações de rede) abrem dentro dela (`NavigationMap.NetCenterSections`). O 
 | Cartão DNS na Visão geral: DNS em uso e os 2 mais rápidos, medidos sozinhos a cada 3 min (só leitura; trocar é só no clique) | **Implementado** (`DnsLive`) |
 | Cartão Internet na Visão geral: teste de velocidade **só no clique** (gasta banda) | **Implementado** |
 | Cartão Wi-Fi na Visão geral: atualiza a cada 2 min lendo a lista do Windows, sem forçar varredura (evita pico de ping no jogo) | **Implementado** (`ScanWifi(fresh: false)`) |
-| Trocar DNS guardando o valor antigo na Central Desfazer | **Proposto** (hoje volta pelo "Restaurar padrão do Windows") |
+| Trocar DNS guardando o valor antigo (fixo ou automático, por placa) e voltar pela Central Desfazer | **Implementado** (`DnsSnapshot`, `DnsApplier.ChangeWithUndoAsync`) |
 | RF-03, RF-09, RF-10, RF-11 (captura, SNMP) | **Proposto**; captura **dependente de licença/hardware** |
 
 ## Como testar

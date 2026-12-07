@@ -26,6 +26,8 @@ public enum OperationKind
     Other,
     /// <summary>Chaves do registro apagadas com cópia (.reg) guardada: TargetId é a pasta da cópia.</summary>
     Registry,
+    /// <summary>Troca de DNS com foto de antes: TargetId é o arquivo da foto (<see cref="Dns.DnsSnapshot"/>).</summary>
+    Dns,
 }
 
 public enum OperationRisk

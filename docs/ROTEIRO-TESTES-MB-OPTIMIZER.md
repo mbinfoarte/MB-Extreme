@@ -75,7 +75,7 @@ Marque cada item e anote o que der diferente.
 | Tela | O que testar | Esperado |
 |---|---|---|
 | Menu lateral | Clicar em cada item de cada seção; Ctrl + / Ctrl −; "Tamanho da letra"; versão no rodapé | Abre a tela certa, item destacado em amarelo; a versão responde mesmo sem atualização |
-| Painel | ANALISAR; Parar no meio; Corrigir tudo; Resolver; Ignorar; Mostrar ignorados | Itens aparecem um a um; nota 0–100 com cor; ignorado não tira nota; correção pede confirmação e cria ponto de restauração |
+| Painel | Analisar (centro da roda); Parar no meio; Corrigir (centro da roda); Corrigir, Resolver, Ignorar e Mostrar de novo embaixo de cada item | Itens aparecem um a um; nota 0–100 com cor; depois da análise o centro vira Corrigir; correção pede confirmação, cria ponto de restauração, passa item por item e analisa de novo; ignorado não tira nota |
 | Painel (cards) | Clicar em Memória, Disco do Windows e no card do PC | Abrem Memória, Mapa do disco e Meu PC |
 | Programas | Kit Gamer; filtrar categoria; buscar; Instalar (2 programas pequenos) | "Já instalado" aparece; instala um de cada vez; erro em português se falhar |
 | Desinstalador | Abas Programas instalados e Aplicativos do Windows | Lista abre direto; desinstalar abre o desinstalador do programa |

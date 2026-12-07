@@ -42,6 +42,9 @@ internal sealed class HealthWheelView : Grid
     /// <summary>Lugar do botão no centro (Analisar).</summary>
     public ContentControl CenterButton { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
 
+    /// <summary>Botões pequenos de cada item (Corrigir, Resolver, Ignorar...), mostrados embaixo do nome. Null: nenhum.</summary>
+    public Func<int, FrameworkElement?>? ActionsFor { get; set; }
+
     /// <summary>Clicou num item da roda.</summary>
     public event Action<int>? NodeClicked;
 
@@ -65,6 +68,9 @@ internal sealed class HealthWheelView : Grid
         Children.Add(_hits);
         SizeChanged += (_, _) => Rebuild();
     }
+
+    /// <summary>Remonta os botões de ação (depois de ignorar, corrigir ou analisar).</summary>
+    public void RefreshActions() => BuildHits();
 
     public void SetNodes(IReadOnlyList<WheelNode> nodes)
     {
@@ -146,6 +152,7 @@ internal sealed class HealthWheelView : Grid
     private void BuildHits()
     {
         _hits.Children.Clear();
+        if (_spots.Count != _nodes.Count) return;   // ainda sem tamanho: monta quando a roda for medida
         for (int i = 0; i < _nodes.Count; i++)
         {
             var s = _spots[i];
@@ -157,6 +164,18 @@ internal sealed class HealthWheelView : Grid
             int index = i;
             b.Click += (_, _) => NodeClicked?.Invoke(index);
             _hits.Children.Add(b);
+        }
+        // as ações ficam por cima dos botões invisíveis, logo embaixo da linha de situação
+        for (int i = 0; i < _nodes.Count; i++)
+        {
+            if (ActionsFor?.Invoke(i) is not { } actions) continue;
+            var s = _spots[i];
+            var host = new Grid { Width = LabelWidth + 40 };
+            actions.HorizontalAlignment = s.LabelSide > 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            host.Children.Add(actions);
+            Canvas.SetLeft(host, s.LabelSide > 0 ? s.X + LabelGap : s.X - LabelGap - LabelWidth - 40);
+            Canvas.SetTop(host, s.Y + 20);
+            _hits.Children.Add(host);
         }
     }
 

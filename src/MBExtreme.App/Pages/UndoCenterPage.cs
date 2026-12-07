@@ -55,8 +55,9 @@ public sealed class UndoCenterPage : ToolPageBase
         if (_busy) return;
         var chosen = _boxes.Where(b => b.Box.IsChecked == true && b.Item.Tweak is not null).Select(b => b.Item).ToList();
         var registry = _boxes.Where(b => b.Box.IsChecked == true && b.Item.Entry.Kind == OperationKind.Registry && b.Item.Entry.TargetId is not null).Select(b => b.Item).ToList();
-        if (chosen.Count + registry.Count == 0) { SetStatus("Marque pelo menos um ajuste para restaurar.", "WarnBrush"); return; }
-        int total = chosen.Count + registry.Count;
+        var dns = _boxes.Where(b => b.Box.IsChecked == true && b.Item.Entry.Kind == OperationKind.Dns && b.Item.Entry.TargetId is not null).Select(b => b.Item).ToList();
+        if (chosen.Count + registry.Count + dns.Count == 0) { SetStatus("Marque pelo menos um ajuste para restaurar.", "WarnBrush"); return; }
+        int total = chosen.Count + registry.Count + dns.Count;
         if (MessageBox.Show($"Voltar {total} {(total == 1 ? "item" : "itens")} ao valor original?", "Central Desfazer",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
@@ -70,12 +71,24 @@ public sealed class UndoCenterPage : ToolPageBase
                 var (ok1, bad) = await Task.Run(() => MBExtreme.Core.Apps.RegistryBackup.Restore(item.Entry.TargetId!));
                 if (bad == 0 && ok1 > 0) { OperationJournal.Shared.MarkRolledBack(item.Entry, DateTimeOffset.Now); regOk++; } else regFailed++;
             }
+            var dnsErrors = new List<string>();
+            foreach (var item in dns)
+            {
+                try
+                {
+                    if (MBExtreme.Core.Dns.DnsSnapshot.Load(item.Entry.TargetId!) is not { } snap) throw new InvalidOperationException("A foto do DNS de antes não existe mais.");
+                    await MBExtreme.Core.Dns.DnsApplier.RestoreSnapshotAsync(snap);
+                    OperationJournal.Shared.MarkRolledBack(item.Entry, DateTimeOffset.Now);
+                    regOk++;
+                }
+                catch (InvalidOperationException ex) { regFailed++; dnsErrors.Add(item.Entry.Title + " — " + ex.Message); }
+            }
             var targets = chosen.Select(i => (i.Entry, (IReversibleOperation)new TweakOperation(i.Tweak!, apply: true))).ToList();
             var results = targets.Count == 0 ? new List<(JournalEntry Entry, OperationResult Result)>() : (await Task.Run(() => OperationQueue.Shared.Rollback(targets))).Select(r => (r.Entry, r.Result)).ToList();
             int ok = results.Count(r => r.Result.IsSuccess) + regOk, failed = results.Count(r => !r.Result.IsSuccess) + regFailed;
             bool reboot = results.Any(r => r.Result.State == OperationState.RebootRequired);
             Load();
-            string text = $"{ok} restaurado(s)" + (failed > 0 ? $", {failed} com problema: " + string.Join("; ", results.Where(r => !r.Result.IsSuccess).Select(r => r.Entry.Title + " — " + r.Result.Message)) : ".")
+            string text = $"{ok} restaurado(s)" + (failed > 0 ? $", {failed} com problema: " + string.Join("; ", results.Where(r => !r.Result.IsSuccess).Select(r => r.Entry.Title + " — " + r.Result.Message).Concat(dnsErrors)) : ".")
                           + (reboot ? " Alguns valem depois de reiniciar o computador." : "");
             SetStatus(text, failed == 0 ? "OkBrush" : "WarnBrush");
         }

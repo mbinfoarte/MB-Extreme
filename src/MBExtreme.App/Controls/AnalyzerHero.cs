@@ -52,9 +52,9 @@ internal sealed class RingGauge : FrameworkElement
 
 /// <summary>
 /// Topo do Painel: a roda da saúde (estilo "fluxo de luz"). Durante a análise o raio corre do centro até cada verificação, o item
-/// acende e o anel do centro enche com o andamento; no fim, a nota de saúde (0 a 100) no centro. Clicar num item mostra embaixo o
-/// que ele achou, com "Corrigir" (marcado para o Corrigir tudo), "Resolver" (corrige só ele ou abre a tela certa) e "Ignorar".
-/// A correção segue o mesmo caminho: o raio vai até o item que está sendo corrigido.
+/// acende e o anel do centro enche com o andamento; no fim, a nota de saúde (0 a 100) e o botão "Corrigir" no centro. Cada item
+/// mostra embaixo do nome as suas ações ("Corrigir" ou "Resolver", "Ignorar", "Mostrar de novo"). A correção segue o mesmo
+/// caminho: o raio vai até o item que está sendo corrigido e, no fim, a análise roda de novo.
 /// </summary>
 internal sealed class AnalyzerHero : UserControl
 {
@@ -65,10 +65,7 @@ internal sealed class AnalyzerHero : UserControl
     private readonly ContentControl _cleanHost = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
     private readonly TextBlock _title = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _subtitle = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
-    private readonly Border _detail = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 10, 16, 10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 6, 0, 0) };
-    private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
     /// <summary>Marcação "Corrigir" de cada achado (fica guardada ao trocar de item na roda).</summary>
-    private readonly Dictionary<string, bool> _fixMarks = new();
     private IReadOnlyList<IDiagnosticCheck> _checks = Array.Empty<IDiagnosticCheck>();
     private CheckRun?[] _runs = Array.Empty<CheckRun?>();
     private readonly HashSet<int> _fixed = new();
@@ -81,8 +78,6 @@ internal sealed class AnalyzerHero : UserControl
     public AnalyzerHero()
     {
         _subtitle.Foreground = Res("MutedBrush");
-        _detail.Background = Res("Surface2Brush");
-        _detail.BorderBrush = Res("BorderBrush");
 
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition());
@@ -94,14 +89,13 @@ internal sealed class AnalyzerHero : UserControl
         Grid.SetColumn(_cleanHost, 1);
         header.Children.Add(_cleanHost);
 
+        // só o título e a roda: o botão principal fica no centro e as ações de cada item, embaixo do nome dele
         var root = new StackPanel();
         root.Children.Add(header);
         root.Children.Add(_wheel);
-        root.Children.Add(_detail);
-        root.Children.Add(_actions);
         Content = new Border
         {
-            CornerRadius = new CornerRadius(16), Padding = new Thickness(22, 18, 22, 18), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16), Padding = new Thickness(22, 18, 22, 8), BorderThickness = new Thickness(1),
             BorderBrush = Res("BorderBrush"),
             Background = new RadialGradientBrush(Color.FromRgb(0x1A, 0x15, 0x05), Color.FromRgb(0x0C, 0x0C, 0x0E)) { RadiusX = 0.6, RadiusY = 0.6 },
             Child = root,
@@ -110,8 +104,9 @@ internal sealed class AnalyzerHero : UserControl
         {
             if (_busy) return;
             _wheel.Selected = i;
-            ShowDetail(i);
+            if (i >= 0 && i < _checks.Count && _runs[i] is { } run) _subtitle.Text = Describe(run);
         };
+        _wheel.ActionsFor = NodeActionsView;
         _checks = HealthWheel.Order(WindowsChecks.All(AppServices.AllowedTweaks()));
         _runs = new CheckRun?[_checks.Count];
         ShowIdle();
@@ -120,6 +115,16 @@ internal sealed class AnalyzerHero : UserControl
     private static Brush Res(string key) => (Brush)Application.Current.FindResource(key);
 
     private ISet<string> Ignored => new HashSet<string>(AppServices.Settings.IgnoredFindings);
+
+    /// <summary>O que um item achou, numa frase (aparece embaixo do título quando a pessoa clica no item).</summary>
+    private string Describe(CheckRun run)
+    {
+        var ignored = Ignored;
+        var open = run.Findings.Where(f => f.Severity >= Severity.Info && !ignored.Contains(f.Id)).ToList();
+        if (open.Count == 0) return run.Title + ": " + (run.Status is CheckStatus.Unavailable or CheckStatus.Error or CheckStatus.Cancelled ? "não deu para verificar." : "nenhum problema encontrado.");
+        var f = open.OrderByDescending(x => x.Severity).First();
+        return run.Title + ": " + f.Title + (f.Detail.Length > 0 ? ". " + f.Detail : "") + (open.Count > 1 ? $" (+{open.Count - 1})" : "");
+    }
 
     /// <summary>Os itens da roda com a situação de agora (aguardando, verificando, corrigindo, resultado).</summary>
     private void RefreshNodes()
@@ -139,26 +144,43 @@ internal sealed class AnalyzerHero : UserControl
             else if (run is null)
                 nodes.Add(new WheelNode(title, _busy ? "Aguardando" : "Não analisado", WheelState.Pending, glyph, check.Title));
             else
-                nodes.Add(new WheelNode(title, HealthWheel.StatusOf(run, ignored), HealthWheel.StateOf(run, ignored), glyph, check.Title));
+                nodes.Add(new WheelNode(title, HealthWheel.StatusOf(run, ignored), HealthWheel.StateOf(run, ignored), glyph, _busy ? check.Title : Describe(run)));
         }
         _wheel.SetNodes(nodes);
         _wheel.Active = _working;
     }
 
-    private void CenterIdle(string number, string caption, Brush color, bool button)
+    /// <summary>Botão do centro: Analisar, Corrigir ou Parar (durante a correção, nenhum).</summary>
+    private void SetCenter()
+    {
+        var action = HealthWheel.Center(_busy && !_fixing, _fixing, _busy ? 0 : HealthWheel.CenterFixes(_runs, Ignored).Count);
+        if (action == CenterAction.None) { _wheel.CenterButton.Content = null; return; }
+        var (label, tip) = action switch
+        {
+            CenterAction.Stop => ("Parar", "Para a análise. Nada foi mudado no PC."),
+            CenterAction.Fix => ("Corrigir", "Corrige os itens marcados na roda, um de cada vez, com ponto de restauração antes."),
+            _ => ("Analisar", "Analisa o PC sem mudar nada (menos de um minuto)."),
+        };
+        var b = new Button
+        {
+            Content = label, Style = (Style)Application.Current.FindResource(action == CenterAction.Stop ? "GhostButton" : "PrimaryButton"),
+            Padding = new Thickness(18, 4, 18, 4), FontSize = 12.5, ToolTip = tip,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(b, label == "Corrigir" ? "Corrigir o PC" : label == "Parar" ? "Parar a análise" : "Analisar o PC");
+        b.Click += async (_, _) =>
+        {
+            if (action == CenterAction.Stop) _cts?.Cancel();
+            else if (action == CenterAction.Fix) await FixAsync(HealthWheel.CenterFixes(_runs, Ignored));
+            else await AnalyzeAsync();
+        };
+        _wheel.CenterButton.Content = b;
+    }
+
+    private void CenterText(string number, string caption, Brush color)
     {
         _wheel.Number.Text = number;
         _wheel.Number.Foreground = color;
         _wheel.Caption.Text = caption;
-        if (!button) { _wheel.CenterButton.Content = null; return; }
-        var analyze = new Button
-        {
-            Content = "Analisar", Style = (Style)Application.Current.FindResource("PrimaryButton"), Padding = new Thickness(18, 4, 18, 4), FontSize = 12.5,
-            ToolTip = "Analisa o PC sem mudar nada (menos de um minuto)",
-        };
-        System.Windows.Automation.AutomationProperties.SetName(analyze, "Analisar o PC");
-        analyze.Click += async (_, _) => await AnalyzeAsync();
-        _wheel.CenterButton.Content = analyze;
     }
 
     private void ShowIdle()
@@ -166,43 +188,77 @@ internal sealed class AnalyzerHero : UserControl
         _wheel.Core.Running = false;
         _wheel.Core.Accent = Color.FromRgb(0xFF, 0xC4, 0x00);
         _wheel.Core.Jump(100);
-        CenterIdle("", "saúde do PC", Yellow, button: true);
+        CenterText("", "saúde do PC", Yellow);
         _wheel.Number.Visibility = Visibility.Collapsed;
         _title.Text = "Vamos deixar seu PC em dia?";
-        _subtitle.Text = "Clique em Analisar no centro da roda. Nada é alterado durante a análise.";
-        RefreshNodes();
-        SetDetail(Muted("A análise confere cada item da roda, um de cada vez."));
-        _actions.Children.Clear();
         var last = DiagnosticPage.History.Load().FirstOrDefault();
-        if (last is not null)
-            _actions.Children.Add(Muted($"Última análise: {last.Started.ToLocalTime():dd/MM HH:mm} · {last.Critical + last.Problems} problema(s), {last.Warnings} atenção"));
+        _subtitle.Text = "Clique em Analisar no centro da roda. Nada é alterado durante a análise." +
+            (last is null ? "" : $" Última análise: {last.Started.ToLocalTime():dd/MM HH:mm}.");
+        RefreshNodes();
+        SetCenter();
     }
 
-    private static TextBlock Muted(string text) => new() { Text = text, FontSize = 11.5, Foreground = Res("MutedBrush"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-
-    private void SetDetail(UIElement content) => _detail.Child = content;
-
-    private static string ActionGlyph(string text) => text switch
+    /// <summary>Botões pequenos embaixo do nome do item: Corrigir ou Resolver, Ignorar, ou Mostrar de novo.</summary>
+    private FrameworkElement? NodeActionsView(int i)
     {
-        "Corrigir tudo" => "",
-        "Criar conta grátis e corrigir" => "",
-        "Analisar de novo" => "",
-        "Análise profunda" => "",
-        "Ver histórico" => "",
-        "Parar análise" => "",
-        _ => text.StartsWith("Mostrar ignorados") ? "" : "",
-    };
+        if (_busy || i < 0 || i >= _runs.Length || _runs[i] is not { } run || _fixed.Contains(i)) return null;
+        var a = HealthWheel.ActionsOf(run, Ignored);
+        if (a.Main == NodeMain.None && !a.CanIgnore && !a.CanShowAgain) return null;
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        string name = HealthWheel.ShortTitle(run.CheckId, run.Title);
+        if (a.Main == NodeMain.Fix)
+            row.Children.Add(Chip("Corrigir", true, "Corrigir: " + name, () => FixAsync(a.Open.Where(f => f.Fix?.IsAutomatic == true).ToList())));
+        else if (a.Main == NodeMain.Resolve && a.Page is { } page)
+            row.Children.Add(Chip("Resolver", true, "Resolver: " + name, () => { MainWindow.Current?.Go(page); return Task.CompletedTask; }));
+        if (a.CanIgnore)
+            row.Children.Add(Chip("Ignorar", false, "Ignorar: " + name, () => SetIgnored(a.Open, true)));
+        else if (a.CanShowAgain)
+            row.Children.Add(Chip("Mostrar de novo", false, "Mostrar de novo: " + name, () => SetIgnored(a.Ignored, false)));
+        return row;
+    }
 
-    private Button Action(string text, bool primary, Func<Task> click, string? tip = null)
+    private Task SetIgnored(IEnumerable<Finding> findings, bool ignore)
     {
-        string glyph = ActionGlyph(text);
+        foreach (var f in findings)
+        {
+            AppServices.Settings.IgnoredFindings.Remove(f.Id);
+            if (ignore) AppServices.Settings.IgnoredFindings.Add(f.Id);
+        }
+        AppServices.Settings.Save();
+        ShowResult();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Botão pequeno em pílula: amarelo (principal) ou contorno.</summary>
+    private static Button Chip(string text, bool primary, string name, Func<Task> click)
+    {
+        var yellow = Color.FromRgb(0xFF, 0xC4, 0x00);
         var b = new Button
         {
-            Content = glyph.Length > 0 ? GlassFx.IconContent(glyph, text) : text, Style = (Style)Application.Current.FindResource(primary ? "PrimaryButton" : "GhostButton"),
-            Padding = new Thickness(14, 6, 14, 6), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0), ToolTip = tip,
+            Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 6, 0), Focusable = true,
+            Template = ChipTemplate(primary ? new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xC4, 0x00)) : Brushes.Transparent,
+                                    primary ? new SolidColorBrush(yellow) : new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF))),
+            Content = new TextBlock { Text = text, FontSize = 11, FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = primary ? new SolidColorBrush(yellow) : Res("MutedBrush") },
         };
+        System.Windows.Automation.AutomationProperties.SetName(b, name);
         b.Click += async (_, _) => await click();
         return b;
+    }
+
+    private static ControlTemplate ChipTemplate(Brush background, Brush border)
+    {
+        var t = new ControlTemplate(typeof(Button));
+        var bd = new FrameworkElementFactory(typeof(Border));
+        bd.SetValue(Border.BackgroundProperty, background);
+        bd.SetValue(Border.BorderBrushProperty, border);
+        bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+        bd.SetValue(Border.PaddingProperty, new Thickness(9, 1, 9, 2));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        bd.AppendChild(cp);
+        t.VisualTree = bd;
+        return t;
     }
 
     /// <summary>Mostra o item da vez: raio até ele, item aceso e o anel do centro com a porcentagem.</summary>
@@ -213,8 +269,6 @@ internal sealed class AnalyzerHero : UserControl
         _wheel.Core.AnimateTo(pct);
         _wheel.Number.Text = $"{pct:0}%";
         RefreshNodes();
-        if (index >= 0 && index < _checks.Count)
-            SetDetail(Muted((_fixing ? "Corrigindo: " : "Conferindo: ") + _checks[index].Title + "..."));
         _subtitle.Text = index >= 0 ? $"{(_fixing ? "Corrigindo" : "Verificando")} {done + 1} de {total} · {HealthWheel.ShortTitle(_checks[index].Id, _checks[index].Title)}" : "";
     }
 
@@ -234,11 +288,10 @@ internal sealed class AnalyzerHero : UserControl
         _wheel.Core.Running = true;
         _wheel.Core.Accent = Color.FromRgb(0xFF, 0xC4, 0x00);
         _wheel.Core.Jump(0);
-        CenterIdle("0%", "verificando", Yellow, button: false);
+        CenterText("0%", "verificando", Yellow);
         _wheel.Number.Visibility = Visibility.Visible;
         _title.Text = "Analisando seu PC...";
-        _actions.Children.Clear();
-        _actions.Children.Add(Action("Parar análise", false, () => { _cts?.Cancel(); return Task.CompletedTask; }));
+        SetCenter();
         int total = _checks.Count, shown = 0;
         Step(0, 0, total);
 
@@ -289,57 +342,25 @@ internal sealed class AnalyzerHero : UserControl
         _wheel.Core.Accent = color is SolidColorBrush sb ? sb.Color : Color.FromRgb(0xFF, 0xC4, 0x00);
         _wheel.Core.Jump(0);
         _wheel.Core.AnimateTo(score);
-        CenterIdle("0", "saúde do PC", color, button: true);
+        CenterText("0", "saúde do PC", color);
         _wheel.Number.Visibility = Visibility.Visible;
         Motion.CountUp(_wheel.Number, 0, score);
         System.Windows.Automation.AutomationProperties.SetName(_wheel.Core, $"Saúde do PC: {score} de 100");
 
         var open = _report.Findings.Where(f => f.IsProblem && !ignored.Contains(f.Id)).ToList();
+        int fixes = HealthWheel.CenterFixes(_runs, ignored).Count;
         _title.Text = _report.Cancelled ? "Análise parada antes do fim" : HealthScore.Headline(score);
         bool visitor = AppServices.License.IsVisitor;
         string when = $"Última análise: hoje às {_report.Finished.ToLocalTime():HH:mm}.";
         _subtitle.Text = open.Count == 0 ? "Nada para resolver. " + when
             : visitor ? $"Encontramos {open.Count} problema(s). Crie sua conta grátis para corrigir com um clique (e ganhe 3 dias do plano Gamer)."
-            : $"{open.Count} item(ns) para resolver. Clique num item da roda para ver o que ele achou. " + when;
+            : fixes > 0 ? $"{open.Count} item(ns) para resolver. Clique em Corrigir no centro da roda, ou corrija um item de cada vez. " + when
+            : $"{open.Count} item(ns) para resolver. Use o botão embaixo de cada item. " + when;
 
         ShowCleanup();
         RefreshNodes();
-        // começa mostrando o item mais grave
-        int pick = Enumerable.Range(0, _checks.Count).OrderByDescending(i => _runs[i] is { } r ? (int)HealthWheel.StateOf(r, ignored) : -1).FirstOrDefault();
-        _wheel.Selected = pick;
-        ShowDetail(pick);
-
-        _actions.Children.Clear();
-        var fixable = Fixable(ignored);
-        if (visitor && open.Count > 0) _actions.Children.Add(Action("Criar conta grátis e corrigir", true, () => { VisitorStrip.SignIn(signUp: true); return Task.CompletedTask; }));
-        else if (fixable.Count > 0) _actions.Children.Add(Action("Corrigir tudo", true, () => FixAsync(Fixable(Ignored).Where(f => _fixMarks.GetValueOrDefault(f.Id, f.IsProblem)).ToList())));
-        _actions.Children.Add(Action("Analisar de novo", false, AnalyzeAsync));
-        _actions.Children.Add(Action("Análise profunda", false, () => { MainWindow.Current?.Go("diagnose", autoStart: true, deep: true); return Task.CompletedTask; },
-            "Imagem do Windows, arquivos do sistema e disco, só lendo (10 a 40 minutos). Abre no Painel inteligente."));
-        _actions.Children.Add(Action("Ver histórico", false, () => { MainWindow.Current?.Go("diagnose"); return Task.CompletedTask; }));
-        if (ignored.Count > 0)
-            _actions.Children.Add(Action($"Mostrar ignorados ({ignored.Count})", false, () =>
-            {
-                AppServices.Settings.IgnoredFindings.Clear();
-                AppServices.Settings.Save();
-                ShowResult();
-                return Task.CompletedTask;
-            }));
-        Motion.Cascade(_actions, 50);
-    }
-
-    /// <summary>Achados que o MB Extreme corrige sozinho (os que entram no Corrigir tudo).</summary>
-    private List<Finding> Fixable(ISet<string> ignored) =>
-        _runs.Where(r => r is not null).SelectMany(r => r!.Findings)
-             .Where(f => f.Severity >= Severity.Info && f.Fix?.IsAutomatic == true && !ignored.Contains(f.Id)).ToList();
-
-    /// <summary>O detalhe embaixo da roda: o que o item escolhido achou, com as ações.</summary>
-    private void ShowDetail(int i)
-    {
-        if (i < 0 || i >= _checks.Count) { SetDetail(Muted("")); return; }
-        var run = _runs[i];
-        if (run is null) { SetDetail(Muted(_checks[i].Title + ": ainda não analisado.")); return; }
-        SetDetail(CheckRow(run, interactive: !_busy));
+        _wheel.Selected = -1;
+        SetCenter();
     }
 
     /// <summary>
@@ -394,97 +415,6 @@ internal sealed class AnalyzerHero : UserControl
         return "\uE9D9";
     }
 
-    /// <summary>Uma linha por verificação: ícone, nome, o que achou e, no fim, as ações de cada achado.</summary>
-    private UIElement CheckRow(CheckRun run, bool interactive)
-    {
-        var panel = new StackPanel();
-        var ignored = Ignored;
-        var findings = run.Findings.Where(f => f.Severity >= Severity.Info).ToList();
-        if (findings.Count == 0)
-        {
-            bool notVerified = run.Status is CheckStatus.Unavailable or CheckStatus.Error or CheckStatus.Cancelled;
-            panel.Children.Add(Line(notVerified ? "–" : "", notVerified ? Res("MutedBrush") : Yellow, run.Title,
-                notVerified ? DiagnosticText.StatusText(run.Status) + (run.Note.Length > 0 ? " — " + run.Note : "") : "Nenhum problema encontrado",
-                Res("MutedBrush"), null));
-            return panel;
-        }
-        foreach (var f in findings)
-        {
-            bool isIgnored = ignored.Contains(f.Id);
-            var (glyph, brush) = isIgnored ? ("", Res("MutedBrush"))
-                : f.Severity switch
-                {
-                    Severity.Critical or Severity.Problem => ("", Res("BadBrush")),
-                    Severity.Warning => ("", Yellow),
-                    _ => ("", Res("MutedBrush")),
-                };
-            FrameworkElement? actions = interactive && !isIgnored ? Actions(f) : null;
-            panel.Children.Add(Line(glyph, brush, run.Title, f.Title + (isIgnored ? " (ignorado)" : ""), isIgnored ? Res("MutedBrush") : brush, actions, f.Detail));
-        }
-        return panel;
-    }
-
-    private static Grid Line(string glyph, Brush glyphBrush, string title, string detail, Brush detailBrush, FrameworkElement? actions, string? tip = null)
-    {
-        var g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
-        g.ColumnDefinitions.Add(new ColumnDefinition());
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        // Ícone da fonte de ícones só quando é um símbolo dela; senão (emoji, texto) fica a fonte normal.
-        // Nunca FontFamily = null: o WPF recusa ("'' não é um valor válido para a propriedade 'FontFamily'") e o programa fechava.
-        var icon = new TextBlock { Text = glyph, FontSize = 12, Foreground = glyphBrush, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
-        if (glyph.Length == 1 && glyph[0] > '') icon.FontFamily = new FontFamily("Segoe MDL2 Assets");
-        g.Children.Add(icon);
-        var text = new StackPanel { ToolTip = tip };
-        text.Children.Add(new TextBlock { Text = title, FontSize = 12.5, FontWeight = FontWeights.SemiBold });
-        text.Children.Add(new TextBlock { Text = detail, FontSize = 11.5, Foreground = detailBrush, TextWrapping = TextWrapping.Wrap });
-        Grid.SetColumn(text, 1);
-        g.Children.Add(text);
-        if (actions is not null) { Grid.SetColumn(actions, 2); g.Children.Add(actions); }
-        return g;
-    }
-
-    private FrameworkElement Actions(Finding f)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (f.Fix?.IsAutomatic == true)
-        {
-            var box = new CheckBox { Content = "Corrigir", IsChecked = _fixMarks.GetValueOrDefault(f.Id, f.IsProblem), Foreground = Res("TextBrush"), FontSize = 11.5, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            System.Windows.Automation.AutomationProperties.SetName(box, "Corrigir no Corrigir tudo: " + f.Title);
-            box.Click += (_, _) => _fixMarks[f.Id] = box.IsChecked == true;
-            row.Children.Add(box);
-        }
-        if (f.Fix is { } fix)
-        {
-            var resolve = Small("Resolver", async () =>
-            {
-                if (fix.IsAutomatic) await FixAsync(new[] { f });
-                else if (fix.Page is { } page) MainWindow.Current?.Go(page);
-            });
-            resolve.ToolTip = fix.Text;
-            System.Windows.Automation.AutomationProperties.SetName(resolve, "Resolver: " + f.Title);
-            row.Children.Add(resolve);
-        }
-        var ignore = Small("Ignorar", () =>
-        {
-            if (!AppServices.Settings.IgnoredFindings.Contains(f.Id)) AppServices.Settings.IgnoredFindings.Add(f.Id);
-            AppServices.Settings.Save();
-            ShowResult();
-            return Task.CompletedTask;
-        });
-        ignore.ToolTip = "Não mostrar mais como problema (dá para voltar em \"Mostrar ignorados\").";
-        System.Windows.Automation.AutomationProperties.SetName(ignore, "Ignorar: " + f.Title);
-        row.Children.Add(ignore);
-        return row;
-    }
-
-    private static Button Small(string text, Func<Task> click)
-    {
-        var b = new Button { Content = text, Style = (Style)Application.Current.FindResource("SideFooterButton"), Margin = new Thickness(4, 0, 0, 0), FontSize = 11.5 };
-        b.Click += async (_, _) => await click();
-        return b;
-    }
-
     /// <summary>
     /// Corrige pela fila, um item da roda de cada vez (o raio vai até o item que está sendo corrigido), com ponto de restauração antes;
     /// depois analisa de novo.
@@ -493,7 +423,7 @@ internal sealed class AnalyzerHero : UserControl
     {
         if (_busy) return;
         if (AppServices.License.IsVisitor) { VisitorStrip.SignIn(signUp: true); return; }   // modo visitante: só analisa; corrigir pede a conta grátis
-        if (chosen.Count == 0) { _subtitle.Text = "Marque \"Corrigir\" em pelo menos um item."; return; }
+        if (chosen.Count == 0) { _subtitle.Text = "Nada para corrigir sozinho agora."; return; }
         // as operações leem o estado atual: monta uma vez e usa as mesmas na confirmação e na correção
         var plan = chosen.Select(f => (Finding: f, Ops: f.Fix!.Operations!())).ToList();
         var operations = plan.SelectMany(p => p.Ops).ToList();
@@ -509,11 +439,13 @@ internal sealed class AnalyzerHero : UserControl
         _busy = true;
         _fixing = true;
         _fixed.Clear();
-        _actions.Children.Clear();
+        _wheel.Selected = -1;
         _wheel.Core.Running = true;
         _wheel.Core.Accent = Color.FromRgb(0xFF, 0xC4, 0x00);
         _wheel.Core.Jump(0);
-        CenterIdle("0%", "corrigindo", Yellow, button: false);
+        CenterText("0%", "corrigindo", Yellow);
+        _wheel.Number.Visibility = Visibility.Visible;
+        SetCenter();
         _title.Text = "Corrigindo...";
         _subtitle.Text = "Criando um ponto de restauração...";
         bool reboot = false;
@@ -527,7 +459,7 @@ internal sealed class AnalyzerHero : UserControl
                 var started = DateTime.Now;
                 if (g.Key >= 0) Step(g.Key, k, groups.Count);
                 var ops = g.SelectMany(p => p.Ops).ToList();
-                var results = await Task.Run(() => OperationQueue.Shared.Run(ops, UiProgress.Text(t => SetDetail(Muted(t))), CancellationToken.None));
+                var results = await Task.Run(() => OperationQueue.Shared.Run(ops, UiProgress.Text(_ => { }), CancellationToken.None));
                 reboot |= results.Any(r => r.State == OperationState.RebootRequired);
                 var rest = MinStep - (DateTime.Now - started);
                 if (rest > TimeSpan.Zero) await Task.Delay(rest);

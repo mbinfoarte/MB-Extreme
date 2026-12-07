@@ -108,7 +108,6 @@ public partial class DashboardPage : UserControl
         var hero = new AnalyzerHero();
         _hero = hero;
         HeroHost.Content = hero;
-        hero.CollapsedChanged += _ => RenderNotices();
         ShowBetaNotice();
         ShowVideo(AppServices.Videos.Latest);
         AppServices.Videos.Found += v => Dispatcher.BeginInvoke(new Action(() => ShowVideo(v)));
@@ -201,10 +200,7 @@ public partial class DashboardPage : UserControl
         RenderNotices();
     }
 
-    /// <summary>
-    /// Avisos ao lado da saúde: com a análise aberta, uma coluna de cartões curtos à direita; com ela recolhida, uma grade de até
-    /// 3 colunas ao lado do anel. Sem nenhum aviso, a saúde ocupa a largura toda.
-    /// </summary>
+    /// <summary>Avisos numa faixa em cima da roda da saúde: até 3 cartões curtos por linha. Sem nenhum aviso, a faixa some.</summary>
     private void RenderNotices()
     {
         if (_hero is null) return;
@@ -230,22 +226,15 @@ public partial class DashboardPage : UserControl
         bool rating = _analyzed && !_ratingClosed && RatingCard.ShouldShow();
 
         NoticeColumn.Children.Clear();
-        bool collapsed = _hero.Collapsed;
         if (list.Count == 0 && !rating)
         {
             NoticeColumn.Visibility = Visibility.Collapsed;
-            HeroColumn.Width = new GridLength(1, GridUnitType.Star);
-            NoticeColumnDef.MinWidth = 0;
-            NoticeColumnDef.Width = new GridLength(0);
             return;
         }
         NoticeColumn.Visibility = Visibility.Visible;
-        HeroColumn.Width = collapsed ? GridLength.Auto : new GridLength(2, GridUnitType.Star);
-        NoticeColumnDef.Width = new GridLength(1, GridUnitType.Star);
-        NoticeColumnDef.MinWidth = collapsed ? 0 : 340;
 
         // cabeçalho: "Avisos · resumo" e o Corrigir tudo
-        var head = new DockPanel { Margin = new Thickness(2, collapsed ? 2 : 0, 0, 8), LastChildFill = true };
+        var head = new DockPanel { Margin = new Thickness(2, 0, 0, 8), LastChildFill = true };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         if (_items.Any(i => i.FixKind is "security" or "memory"))
         {
@@ -271,10 +260,8 @@ public partial class DashboardPage : UserControl
         NoticeColumn.Children.Add(head);
         if (rating) NoticeColumn.Children.Add(_ratingCard ??= new RatingCard(() => { _ratingClosed = true; _ratingCard = null; RenderNotices(); }));
 
-        Panel cards = collapsed
-            ? new System.Windows.Controls.Primitives.UniformGrid { Columns = Math.Min(3, list.Count) }
-            : new StackPanel();
-        foreach (var n in list) cards.Children.Add(NoticeCard(n, collapsed));
+        var cards = new System.Windows.Controls.Primitives.UniformGrid { Columns = Math.Max(1, Math.Min(3, list.Count)) };
+        foreach (var n in list) cards.Children.Add(NoticeCard(n, compact: false));
         NoticeColumn.Children.Add(cards);
         Motion.Cascade(cards, 40);
     }
@@ -320,7 +307,7 @@ public partial class DashboardPage : UserControl
         var card = new Border
         {
             Background = (Brush)FindResource("Surface2Brush"), BorderBrush = (Brush)FindResource(n.Border), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, compact ? 8 : 0, 8), Child = grid,
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 8, 8), Child = grid,
         };
         GlassFx.Attach(card, icon);
         return card;

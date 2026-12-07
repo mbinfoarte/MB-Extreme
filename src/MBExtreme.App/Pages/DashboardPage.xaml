@@ -5,16 +5,11 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="RootStack" Margin="28,18,28,28">
 
-            <!-- Topo: análise com nota de saúde e, ao lado, os avisos em cartões curtos.
-                 Recolhida, a saúde vira só o anel pequeno e os avisos ficam em grade. -->
-            <Grid x:Name="TopGrid">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="HeroColumn" Width="2*" />
-                    <ColumnDefinition x:Name="NoticeColumnDef" Width="*" MinWidth="340" />
-                </Grid.ColumnDefinitions>
-                <ContentControl x:Name="HeroHost" VerticalAlignment="Top" />
-                <StackPanel x:Name="NoticeColumn" Grid.Column="1" Margin="14,0,0,0" />
-            </Grid>
+            <!-- Topo: os avisos numa faixa e, embaixo, a roda da saúde ocupando a largura toda -->
+            <StackPanel x:Name="TopGrid">
+                <StackPanel x:Name="NoticeColumn" Margin="0,0,0,12" />
+                <ContentControl x:Name="HeroHost" />
+            </StackPanel>
 
             <!-- Ao vivo -->
             <TextBlock x:Name="LiveTitle" Text="Ao vivo" FontSize="15" FontWeight="SemiBold" Margin="2,18,0,0" />

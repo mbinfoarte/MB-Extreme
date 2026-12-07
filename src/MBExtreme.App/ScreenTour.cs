@@ -65,6 +65,12 @@ internal static class ScreenTour
                     _ => MainWindow.CreateInner(key, NavigationMap.TileOf(key)),
                 };
                 await Task.Delay(2500);   // a tela carrega listas e sensores
+                if (key == "home")
+                {
+                    // o Painel analisa sozinho: uma foto no meio da análise (raio e item aceso) e as outras no fim
+                    Save(window, Path.Combine(folder, name + "-analisando.png"));
+                    await Task.Delay(30000);
+                }
                 int shots = 0;
                 var scroll = FindScroll(host);
                 while (true)

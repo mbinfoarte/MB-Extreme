@@ -221,11 +221,19 @@ internal sealed class HealthWheelView : Grid
 
     private static FormattedText Text(string text, double size, Color color, FontWeight weight, double maxWidth, TextAlignment align, Visual v, string font = "Segoe UI")
     {
-        var ft = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily(font), FontStyles.Normal, weight, FontStretches.Normal),
-            size, new SolidColorBrush(color), VisualTreeHelper.GetDpi(v).PixelsPerDip)
-        { TextAlignment = align, Trimming = TextTrimming.CharacterEllipsis, MaxLineCount = 1 };
-        if (maxWidth > 0) ft.MaxTextWidth = maxWidth;
-        return ft;
+        var typeface = new Typeface(new FontFamily(font), FontStyles.Normal, weight, FontStretches.Normal);
+        double dip = VisualTreeHelper.GetDpi(v).PixelsPerDip;
+        FormattedText Make(string t) => new(t, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, new SolidColorBrush(color), dip) { TextAlignment = align };
+        var ft = Make(text);
+        if (maxWidth <= 0 || ft.WidthIncludingTrailingWhitespace <= maxWidth) return ft;
+        // não cabe: corta no fim e põe "..." (sem quebrar a linha entre palavras, que escondia o resto sem aviso)
+        int lo = 0, hi = text.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) / 2;
+            if (Make(text[..mid].TrimEnd() + "...").WidthIncludingTrailingWhitespace <= maxWidth) lo = mid; else hi = mid - 1;
+        }
+        return Make(text[..lo].TrimEnd() + "...");
     }
 
     /// <summary>Parte parada: onda de pontos, fios, setas, círculos, ícones e nomes. Só redesenha quando algo muda.</summary>

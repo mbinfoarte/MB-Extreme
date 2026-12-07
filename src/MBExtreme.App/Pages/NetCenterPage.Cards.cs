@@ -139,7 +139,7 @@ public sealed partial class NetCenterPage
         if (!_speedLoaded)
         {
             _speedLoaded = true;
-            try { _speedLast = _speedHistory.Load().LastOrDefault(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+            try { _speedLast = _speedHistory.Load().LastOrDefault(); } catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
         }
         bool running = _speedCts is not null;
         var r = _speedLast;
@@ -195,7 +195,7 @@ public sealed partial class NetCenterPage
             _speedStage = "Upload: medindo por 10 segundos..."; PaintSpeed();
             var up = await test.UploadAsync(connections, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(8), live, token);
             _speedLast = _speedLast with { UploadMbps = up, At = DateTimeOffset.Now };
-            try { _speedHistory.Add(_speedLast); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { _speedHistory.Add(_speedLast); } catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
             _events.Add(DateTimeOffset.Now, $"Teste de internet: {down:0} Mbps de download, {up:0} de upload");
             SetStatus("Teste de internet pronto.", "OkBrush");
         }

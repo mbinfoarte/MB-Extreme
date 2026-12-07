@@ -254,6 +254,13 @@ public partial class MainWindow : Window
     internal static MainWindow? Current { get; private set; }
 
     /// <summary>Abre uma página pelo nome e destaca o módulo dela no menu lateral.</summary>
+    /// <summary>Abre a Central de Rede em "Ping e rotas", no modo Rota, já com o destino.</summary>
+    internal void OpenRoute(string host)
+    {
+        Go("netanalyzer");
+        if (_inner.TryGetValue("netcenter", out var net) && net is NetCenterPage center) center.OpenRoute(host);
+    }
+
     internal void Go(string key, bool autoStart = false, bool deep = false)
     {
         string? sideKey = key == "home" ? "home" : NavigationMap.SideKeyOf(key);

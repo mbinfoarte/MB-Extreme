@@ -91,7 +91,7 @@ public sealed partial class InternetTestPage
 
         FillGameRows();
         UpdateCatalogNote();
-        return grid;
+        return new StackPanel { Children = { GamePingCard(), grid } };
     }
 
     private Button Small(string text, bool primary, Func<Task> click)

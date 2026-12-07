@@ -134,6 +134,15 @@ public sealed partial class NetCenterPage : ToolPageBase
         Show(NetCenterMenu.SectionOf(key));
     }
 
+    /// <summary>Abre "Ping e rotas" já no modo Rota, com o destino preenchido (o botão "Ver caminho" do Ping por jogo).</summary>
+    internal void OpenRoute(string host)
+    {
+        StopPing();
+        _routeHost = host;
+        _prMode = 2;
+        Show("pingroute");
+    }
+
     /// <summary>Ferramentas que já existiam no programa e agora abrem aqui dentro (criadas uma vez só).</summary>
     private readonly Dictionary<string, UIElement> _embedded = new();
 

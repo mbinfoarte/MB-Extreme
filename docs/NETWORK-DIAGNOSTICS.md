@@ -74,6 +74,8 @@ Otimizações de rede) abrem dentro dela (`NavigationMap.NetCenterSections`). O 
 | Cartão Internet na Visão geral: teste de velocidade **só no clique** (gasta banda) | **Implementado** |
 | Cartão Wi-Fi na Visão geral: atualiza a cada 2 min lendo a lista do Windows, sem forçar varredura (evita pico de ping no jogo) | **Implementado** (`ScanWifi(fresh: false)`) |
 | Trocar DNS guardando o valor antigo (fixo ou automático, por placa) e voltar pela Central Desfazer | **Implementado** (`DnsSnapshot`, `DnsApplier.ChangeWithUndoAsync`) |
+| Ping por jogo (aba Jogos): escolhe o jogo e mede todos os servidores dele (ping, variação, perda, nota, melhor em destaque, ao vivo e "Ver caminho"). CS2 e Dota 2 pelos relays oficiais da Valve; os outros pela região da nuvem na mesma cidade, marcados como **aproximado**. Só mede | **Implementado** (`GamePing`) |
+| Desviar a conexão do jogo por servidores próprios (estilo ExitLag) | **Proposto**; depende de servidores pagos, driver de rede e revisão de licença |
 | RF-03, RF-09, RF-10, RF-11 (captura, SNMP) | **Proposto**; captura **dependente de licença/hardware** |
 
 ## Como testar

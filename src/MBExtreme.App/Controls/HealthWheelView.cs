@@ -292,10 +292,12 @@ internal sealed class HealthWheelView : Grid
 
                 // monta sempre alinhado à esquerda (o corte com "..." fica no fim) e, do lado esquerdo da roda, encosta o texto à direita
                 double left = s.LabelSide > 0 ? s.X + LabelGap : s.X - LabelGap - LabelWidth;
-                double X(FormattedText t) => s.LabelSide > 0 ? left : left + LabelWidth - Math.Min(t.Width, LabelWidth);
-                var name = Text(o._nodes[i].Title, 13, on || sel ? Yellow : Color.FromRgb(0xE6, 0xE6, 0xE6), on || sel ? FontWeights.Bold : FontWeights.Normal, LabelWidth, TextAlignment.Left, this);
+                // o texto usa só o espaço que aparece: perto da borda do quadro, a largura diminui e o "..." entra antes do corte
+                double room = Math.Max(40, s.LabelSide > 0 ? Math.Min(LabelWidth, w - left - 4) : Math.Min(LabelWidth, s.X - LabelGap - 4));
+                double X(FormattedText t) => s.LabelSide > 0 ? left : left + LabelWidth - Math.Min(t.Width, room);
+                var name = Text(o._nodes[i].Title, 13, on || sel ? Yellow : Color.FromRgb(0xE6, 0xE6, 0xE6), on || sel ? FontWeights.Bold : FontWeights.Normal, room, TextAlignment.Left, this);
                 dc.DrawText(name, new Point(X(name), s.Y - 19));
-                var status = Text(o._nodes[i].Status, 12, o.StatusColor(i), FontWeights.Normal, LabelWidth, TextAlignment.Left, this);
+                var status = Text(o._nodes[i].Status, 12, o.StatusColor(i), FontWeights.Normal, room, TextAlignment.Left, this);
                 dc.DrawText(status, new Point(X(status), s.Y + 1));
             }
         }

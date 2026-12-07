@@ -32,10 +32,9 @@ public partial class App : Application
             return;
         }
 
-        // Fotos das telas (só no GitHub Actions): abre cada tela, salva uma foto e fecha. Sem login, sem janela principal.
+        // Fotos das telas (só no GitHub Actions): abre cada tela numa janela própria, salva uma foto e fecha. Sem login.
         if (ScreenTour.Requested(e.Args))
         {
-            StartupUri = null;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Dispatcher.BeginInvoke(new Action(async () =>
             {

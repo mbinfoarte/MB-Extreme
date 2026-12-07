@@ -144,10 +144,13 @@ public class CentralRedeAoVivoTests
     [Fact]
     public void Menu_tem_os_modulos_novos_e_otimizar_ficou_enxuto()
     {
-        var side = NavigationMap.Sidebar[0].Items.Select(i => i.Key).ToList();
+        var side = NavigationMap.Sidebar.SelectMany(sec => sec.Items).Select(i => i.Key).ToList();
         foreach (string k in new[] { "hub-disks", "hub-drivers", "hub-memoria", "netcenter" }) Assert.Contains(k, side);
-        var titles = NavigationMap.Sidebar[0].Items.Skip(1).Select(i => i.Title).ToList();
-        Assert.Equal(titles.OrderBy(t => t, StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true)).ToList(), titles);
+        var pt = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
+        // grupos com título em ordem alfabética, e os itens de cada grupo também
+        var groups = NavigationMap.Sidebar.Where(sec => sec.Header.Length > 0).ToList();
+        Assert.Equal(groups.Select(g => g.Header).OrderBy(h => h, pt), groups.Select(g => g.Header));
+        foreach (var g in groups) Assert.Equal(g.Items.Select(i => i.Title).OrderBy(t => t, pt), g.Items.Select(i => i.Title));
         Assert.Equal(new[] { "hub-startup", "hub-clean", "tweaks-all", "repair" }, NavigationMap.Hubs["hub-otimizar"].Select(t => t.Key));
         Assert.Equal(new[] { "hub-disks" }, NavigationMap.HubPath("diskmgr"));
         Assert.Equal(new[] { "hub-drivers" }, NavigationMap.HubPath("bios-tune"));

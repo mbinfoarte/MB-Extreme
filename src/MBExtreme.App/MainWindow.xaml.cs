@@ -314,7 +314,7 @@ public partial class MainWindow : Window
                     Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 8.5, VerticalAlignment = VerticalAlignment.Center,
                     Foreground = (Brush)FindResource("MutedBrush"),
                 };
-                var label = new TextBlock { Text = header, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("MutedBrush") };
+                var label = new TextBlock { Text = header, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("MutedBrush") };
                 var row = new DockPanel { LastChildFill = true };
                 DockPanel.SetDock(chevron, Dock.Right);
                 row.Children.Add(chevron);
@@ -324,7 +324,7 @@ public partial class MainWindow : Window
                     Content = row, Style = (Style)FindResource("SideHeaderButton"), Margin = new Thickness(0, first ? 2 : 8, 0, 1),
                     ToolTip = "Clique para recolher ou abrir " + header.ToLowerInvariant(),
                 };
-                bool open = !AppServices.Settings.CollapsedSections.Contains(header);
+                bool open = false;   // começa fechado: só o grupo da tela aberta abre (veja RevealInMenu)
                 void Set(bool value)
                 {
                     open = value;
@@ -405,9 +405,15 @@ public partial class MainWindow : Window
     /// <summary>Abre a seção do menu que tem o item (quando a tela é aberta por outro caminho com a seção recolhida).</summary>
     private void RevealInMenu(string sideKey)
     {
+        // só o grupo da tela aberta fica aberto, para o menu caber sem rolar; Painel e Ao vivo não mexem nos grupos
+        if (!NavigationMap.Sidebar.Any(sec => sec.Header.Length > 0 && sec.Items.Any(i => i.Key == sideKey))) return;
         foreach (var section in NavigationMap.Sidebar)
-            if (section.Header.Length > 0 && section.Items.Any(i => i.Key == sideKey) && _sections.TryGetValue(section.Header, out var s) && s.Items.Visibility != Visibility.Visible)
-                s.Set(true);
+        {
+            if (section.Header.Length == 0 || !_sections.TryGetValue(section.Header, out var s)) continue;
+            bool mine = section.Items.Any(i => i.Key == sideKey);
+            bool visible = s.Items.Visibility == Visibility.Visible;
+            if (mine != visible) s.Set(mine);
+        }
     }
 
     private static readonly Brush IconIdle = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x96));
@@ -631,6 +637,7 @@ public partial class MainWindow : Window
     private UserControl Create(string key)
     {
         if (key == "home") return new DashboardPage();
+        if (key == "live") return new DashboardPage(live: true);
         if (key == "alltools") return new AllToolsPage(k => Go(k));
 
         var module = NavigationMap.Modules.FirstOrDefault(m => m.Key == key);

@@ -79,3 +79,18 @@ public class BibliotecaAbasTests
         Assert.Equal("opt", MBExtreme.UI.NavigationMap.ModuleOf("latency")!.Key);
     }
 }
+
+public class MenuEmGruposTests
+{
+    [Fact]
+    public void PainelEAoVivoNoTopoECincoGruposComTitulo()
+    {
+        var side = MBExtreme.UI.NavigationMap.Sidebar;
+        Assert.Equal(new[] { "home", "live" }, side[0].Items.Select(i => i.Key));
+        Assert.Equal(new[] { "Criar conteúdo", "Internet e proteção", "Jogos", "Manutenção", "Meu computador" },
+            side.Where(s => s.Header.Length > 0).Select(s => s.Header));
+        var keys = side.SelectMany(s => s.Items).Select(i => i.Key).ToList();
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+        Assert.Equal(new[] { "admin", "social", "support", "hub-sobre" }, side[^1].Items.Select(i => i.Key));
+    }
+}

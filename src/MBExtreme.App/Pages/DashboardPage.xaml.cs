@@ -14,7 +14,10 @@ using MBExtreme.UI.Controls;
 
 namespace MBExtreme.UI.Pages;
 
-/// <summary>Painel: sensores, memória, internet e ping em tempo real, com atalho para a limpeza.</summary>
+/// <summary>
+/// Painel (só a saúde do PC e os avisos) e Ao vivo (sensores, memória, internet, ping e energia em tempo real): a mesma tela,
+/// mostrando uma parte ou a outra.
+/// </summary>
 public partial class DashboardPage : UserControl
 {
     private const int HistoryLength = 60;
@@ -82,9 +85,26 @@ public partial class DashboardPage : UserControl
         RenderNotices();
     }
 
-    public DashboardPage()
+    private readonly bool _live;
+
+    public DashboardPage(bool live = false)
     {
         InitializeComponent();
+        _live = live;
+        if (live)
+        {
+            TopGrid.Visibility = Visibility.Collapsed;
+            LiveTitle.Text = "Ao vivo";
+            LiveTitle.FontSize = 22;
+            LiveTitle.Margin = new Thickness(2, 0, 0, 0);
+        }
+        else
+        {
+            // Painel: só a saúde do PC e os avisos; os números ao vivo ficam no módulo Ao vivo
+            foreach (UIElement child in RootStack.Children)
+                if (!ReferenceEquals(child, TopGrid)) child.Visibility = Visibility.Collapsed;
+            _timer.Interval = TimeSpan.FromSeconds(5);   // só para os avisos (memória, temperatura): lê bem menos
+        }
         var hero = new AnalyzerHero();
         _hero = hero;
         HeroHost.Content = hero;
@@ -95,7 +115,7 @@ public partial class DashboardPage : UserControl
         // a análise completa começa sozinha na primeira vez que o Painel aparece (uma vez por abertura do programa)
         Loaded += async (_, _) =>
         {
-            if (_autoAnalyzed) return;
+            if (_autoAnalyzed || _live) return;
             _autoAnalyzed = true;
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await hero.AnalyzeAsync();
@@ -570,7 +590,7 @@ public partial class DashboardPage : UserControl
 
     private void UpdateSensors(SensorSnapshot s)
     {
-        SensorHint.Visibility = s.Message is null ? Visibility.Collapsed : Visibility.Visible;
+        SensorHint.Visibility = _live && s.Message is not null ? Visibility.Visible : Visibility.Collapsed;
         SensorHintText.Text = s.Message ?? "";
 
         _cpuTemperature = s.CpuTemperature;

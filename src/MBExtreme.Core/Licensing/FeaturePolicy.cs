@@ -55,7 +55,7 @@ public static class FeaturePolicy
     /// </summary>
     public static IReadOnlySet<string> VisitorPages { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "a11y", "about", "alltools", "cpu-detail", "diagnose", "disks", "gpu-detail", "home", "license", "monitor", "news", "ram-detail",
+        "a11y", "about", "alltools", "cpu-detail", "diagnose", "disks", "gpu-detail", "home", "license", "live", "monitor", "news", "ram-detail",
         "remote", "social", "suggest", "support", "sysinfo", "win11",
     };
 

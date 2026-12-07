@@ -123,30 +123,49 @@ internal static class NavigationMap
     };
 
     /// <summary>
-    /// Menu lateral: Painel no início, os módulos em ordem alfabética e, separados no fim, os de informação (Nossas Redes e Sobre).
+    /// Menu lateral: Painel e Ao vivo no topo, os módulos em grupos com título (grupos e itens em ordem alfabética) e, separados no fim,
+    /// os de informação (Nossas Redes, Suporte e Sobre).
     /// Módulos com várias ferramentas abrem uma tela de abas (veja <see cref="Hubs"/>).
     /// </summary>
     public static IReadOnlyList<SideSection> Sidebar { get; } = new SideSection[]
     {
+        // fixos no topo: a saúde do PC e os números ao vivo
         new("", new SideItem[]
         {
             new("home", "Painel", "\uE80F"),
-            new("bench", "Benchmark", "\uE9D9"),
-            new("hub-games", "Biblioteca de Jogos", "\uE7FC"),
-            new("netcenter", "Central de Rede", "\uE968"),
-            new("hub-control", "Controle", "\uE7FC"),
-            new("hub-disks", "Discos", "\uEDA2"),
-            new("hub-drivers", "Drivers e BIOS", "\uE896"),
+            new("live", "Ao vivo", "\uE9D9"),
+        }),
+        // grupos com título, em ordem alfabética (e os itens de dentro também); cada um abre e fecha pelo título
+        new("Criar conteúdo", new SideItem[]
+        {
             new("shorts", "Editor de Vídeos", "\uE8B2"),
             new("record", "Gravação e Lives", "\uE714"),
+        }),
+        new("Internet e proteção", new SideItem[]
+        {
+            new("netcenter", "Central de Rede", "\uE968"),
+            new("hub-seguranca", "Segurança", "\uE72E"),
+        }),
+        new("Jogos", new SideItem[]
+        {
+            new("bench", "Benchmark", "\uE9D9"),
+            new("hub-games", "Biblioteca de Jogos", "\uE7FC"),
+            new("hub-control", "Controle", "\uE7FC"),
+        }),
+        new("Manutenção", new SideItem[]
+        {
+            new("hub-disks", "Discos", "\uEDA2"),
+            new("hub-drivers", "Drivers e BIOS", "\uE896"),
             new("hub-memoria", "Memória", "\uE950"),
-            new("hub-meupc", "Meu PC", "\uE7F8"),
             new("hub-otimizar", "Otimizar", "\uE945"),
-            new("hub-perif", "Periféricos", "\uE765"),
-            new("hub-personal", "Personalização", "\uE771"),
             new("hub-format", "Pós-Formatação", "\uE896"),
             new("programs", "Programas", "\uE71D"),
-            new("hub-seguranca", "Segurança", "\uE72E"),
+        }),
+        new("Meu computador", new SideItem[]
+        {
+            new("hub-meupc", "Meu PC", "\uE7F8"),
+            new("hub-perif", "Periféricos", "\uE765"),
+            new("hub-personal", "Personalização", "\uE771"),
         }),
         // informação (não são módulos do sistema): sempre no fim, separados por uma linha
         new("", new SideItem[]

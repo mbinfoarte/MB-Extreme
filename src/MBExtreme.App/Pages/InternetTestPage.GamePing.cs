@@ -157,6 +157,9 @@ public sealed partial class InternetTestPage
         else SelectTab("route");
     }
 
+    /// <summary>Só para o modo de fotos do CI: mede o jogo escolhido para a foto mostrar o resultado.</summary>
+    internal Task MeasureGamePingForTourAsync() => MeasureGameAsync();
+
     private async Task MeasureGameAsync()
     {
         if (_gpRunning) return;

@@ -33,8 +33,12 @@ internal static class ScreenTour
         }
         foreach (var item in NavigationMap.Sidebar.SelectMany(s => s.Items)) Add(item.Key);
         foreach (var tile in NavigationMap.Modules.SelectMany(m => m.Tiles)) Add(tile.Key);
+        keys.Add(GamesTab);   // aba Jogos da Central de Rede (com o Ping por jogo medido)
         return keys;
     }
+
+    /// <summary>Foto extra: a aba Jogos da Central de Rede, antes e depois de medir o Ping por jogo.</summary>
+    private const string GamesTab = "netcenter-jogos";
 
     public static async Task RunAsync(string folder)
     {
@@ -62,6 +66,7 @@ internal static class ScreenTour
                 {
                     "home" => new DashboardPage(),
                     "live" => new DashboardPage(live: true),
+                    GamesTab => new InternetTestPage("games"),
                     _ => MainWindow.CreateInner(key, NavigationMap.TileOf(key)),
                 };
                 await Task.Delay(2500);   // a tela carrega listas e sensores
@@ -70,6 +75,12 @@ internal static class ScreenTour
                     // o Painel analisa sozinho: uma foto no meio da análise (raio e item aceso) e as outras no fim
                     Save(window, Path.Combine(folder, name + "-analisando.png"));
                     await Task.Delay(30000);
+                }
+                if (key == GamesTab && host.Content is InternetTestPage games)
+                {
+                    // mede o primeiro jogo da lista (até 60 s) para a foto mostrar o resultado
+                    await Task.WhenAny(games.MeasureGamePingForTourAsync(), Task.Delay(60000));
+                    await Task.Delay(800);
                 }
                 int shots = 0;
                 var scroll = FindScroll(host);

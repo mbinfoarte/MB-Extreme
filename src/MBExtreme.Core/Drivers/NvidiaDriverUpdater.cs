@@ -93,12 +93,7 @@ public static class NvidiaDriverUpdater
         && uri.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Positivo se <paramref name="a"/> é mais nova que <paramref name="b"/> (formato 560.94).</summary>
-    public static int CompareVersions(string a, string b)
-    {
-        bool okA = decimal.TryParse(a, NumberStyles.Number, CultureInfo.InvariantCulture, out var x);
-        bool okB = decimal.TryParse(b, NumberStyles.Number, CultureInfo.InvariantCulture, out var y);
-        return okA && okB ? x.CompareTo(y) : string.CompareOrdinal(a, b);
-    }
+    public static int CompareVersions(string a, string b) => DriverScan.CompareVersions(a, b);
 
     // ---------- rede ----------
 

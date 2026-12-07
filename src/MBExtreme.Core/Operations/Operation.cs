@@ -28,6 +28,8 @@ public enum OperationKind
     Registry,
     /// <summary>Troca de DNS com foto de antes: TargetId é o arquivo da foto (<see cref="Dns.DnsSnapshot"/>).</summary>
     Dns,
+    /// <summary>Drivers instalados: volta pelo ponto de restauração criado antes (TargetId é o nome do ponto).</summary>
+    Driver,
 }
 
 public enum OperationRisk

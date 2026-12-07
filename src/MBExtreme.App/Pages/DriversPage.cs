@@ -3,508 +3,640 @@ using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
-using MBExtreme.Core.Apps;
+using MBExtreme.Core.Diagnostics;
 using MBExtreme.Core.Drivers;
+using MBExtreme.Core.Hardware;
+using MBExtreme.Core.Operations;
 using MBExtreme.Core.Progress;
 using MBExtreme.Core.Windows;
+using MBExtreme.UI.Controls;
+using Media = System.Windows.Media;
 
 namespace MBExtreme.UI.Pages;
 
-/// <summary>Driver da placa de vídeo (NVIDIA, AMD, Intel), com atualização automática, e drivers do Windows Update.</summary>
+/// <summary>
+/// Drivers e BIOS no estilo do Painel: a roda com os tipos de peça, "Verificar" no centro (só lê), a lista por tipo com caixinhas
+/// e "Instalar" um tipo de cada vez, com ponto de restauração antes. A BIOS só é informada: o MB não atualiza BIOS.
+/// </summary>
 public sealed class DriversPage : ToolPageBase
 {
-    private readonly Dictionary<PendingDriver, CheckBox> _boxes = new();
+    private static readonly Media.Color YellowColor = Media.Color.FromRgb(0xFF, 0xC4, 0x00);
+    private static readonly Media.Brush Yellow = new Media.SolidColorBrush(YellowColor);
+    /// <summary>Tempo mínimo de cada item aceso na roda ao mostrar o resultado.</summary>
+    private static readonly TimeSpan MinStep = TimeSpan.FromMilliseconds(350);
     private static (string Gpu, NvidiaLatest? Latest, DateTime At)? _latestCache;
 
-    public DriversPage() : base("Drivers",
-        "Mostra a placa de vídeo e atualiza o driver sem você precisar abrir site nenhum. Também procura outros drivers pelo Windows Update.")
+    private readonly HealthWheelView _wheel = new() { Margin = new Thickness(0, 6, 0, 0) };
+    private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _subtitle = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
+    private readonly StackPanel _listHost = new() { Margin = new Thickness(0, 14, 0, 0) };
+    private readonly StackPanel _moreHost = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly Dictionary<string, CheckBox> _boxes = new();
+    private readonly Dictionary<string, FrameworkElement> _groups = new();
+
+    private DriverScanResult? _result;
+    private IReadOnlyList<GpuDriverInfo> _gpus = Array.Empty<GpuDriverInfo>();
+    /// <summary>Situação de cada item enquanto verifica ou instala (null: mostra o resultado).</summary>
+    private readonly string?[] _live = new string?[DriverScan.Categories.Count];
+    private readonly WheelState?[] _liveState = new WheelState?[DriverScan.Categories.Count];
+    private int _working = -1;
+    private bool _busy, _installing, _started;
+    private CancellationTokenSource? _scanCts;
+
+    public DriversPage() : base("Drivers e BIOS",
+        "Verifica os drivers do PC e instala os que faltam ou estão velhos. Nada muda sem você mandar.")
     {
-        AddButton("\uD83D\uDD0D  Examinar atualizações", async (_, _) => await SearchAsync());
-        AddButton("Instalar selecionados", async (_, _) => await InstallAsync());
-        AddSelectionButtons(() => _boxes.Values.Where(b => b.IsEnabled));
-        Loaded += (_, _) => ShowGpu();
-    }
-
-    private int _view;   // 0 = pendências (faltando e com atualização), 1 = instalados, 2 = tudo
-    private readonly (Border Card, TextBlock Value, TextBlock Detail) _missingStat = MBExtreme.UI.Controls.OptimizeKit.Stat("Faltando instalar", "…", "aparelhos sem driver");
-    private readonly (Border Card, TextBlock Value, TextBlock Detail) _updatesStat = MBExtreme.UI.Controls.OptimizeKit.Stat("Com atualização", "—", "clique em Examinar atualizações");
-    private readonly (Border Card, TextBlock Value, TextBlock Detail) _installedStat = MBExtreme.UI.Controls.OptimizeKit.Stat("Instalados", "…", "em dia (ficam ocultos)");
-    private readonly StackPanel _wuHost = new();
-
-    private void ApplyView()
-    {
-        bool pending = _view != 1, installed = _view != 0;
-        foreach (var e in Body.Children.OfType<FrameworkElement>().Where(e => e.Tag as string == "problem")) e.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        _wuHost.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        _installedHost.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void ShowGpu()
-    {
-        Body.Children.Clear();
-        _boxes.Clear();
-        _wuHost.Children.Clear();
-        Body.Children.Add(MBExtreme.UI.Controls.OptimizeKit.StatRow(_missingStat.Card, _updatesStat.Card, _installedStat.Card));
-        Body.Children.Add(MBExtreme.UI.Controls.OptimizeKit.Filters(new[] { "Pendências", "Instalados", "Tudo" }, _view, i => { _view = i; ApplyView(); }));
-        Body.Children.Add(UiTree.Free(_wuHost));
-        Body.Children.Add(Heading("Placa de vídeo"));
-
-        IReadOnlyList<GpuDriverInfo> gpus;
-        try
+        _subtitle.Foreground = Brush("MutedBrush");
+        var header = new StackPanel();
+        header.Children.Add(_title);
+        header.Children.Add(_subtitle);
+        var root = new StackPanel();
+        root.Children.Add(header);
+        root.Children.Add(_wheel);
+        Body.Children.Add(new Border
         {
-            gpus = DriverService.GpuDrivers();
+            CornerRadius = new CornerRadius(16), Padding = new Thickness(22, 18, 22, 8), BorderThickness = new Thickness(1),
+            BorderBrush = Brush("BorderBrush"),
+            Background = new Media.RadialGradientBrush(Media.Color.FromRgb(0x1A, 0x15, 0x05), Media.Color.FromRgb(0x0C, 0x0C, 0x0E)) { RadiusX = 0.6, RadiusY = 0.6 },
+            Child = root,
+        });
+        Body.Children.Add(_listHost);
+
+        var more = SmallButton("Mais opções", (_, _) =>
+        {
+            bool open = _moreHost.Visibility != Visibility.Visible;
+            _moreHost.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (open && !_moreLoaded) _ = LoadMoreAsync();
+        });
+        more.HorizontalAlignment = HorizontalAlignment.Left;
+        more.Margin = new Thickness(0, 16, 0, 0);
+        System.Windows.Automation.AutomationProperties.SetName(more, "Mais opções: drivers instalados, remover drivers e BIOS");
+        Body.Children.Add(more);
+        Body.Children.Add(_moreHost);
+
+        _wheel.ActionsFor = NodeActions;
+        _wheel.NodeClicked += i =>
+        {
+            if (_busy || i < 0 || i >= DriverScan.Categories.Count) return;
+            _wheel.Selected = i;
+            var c = DriverScan.Categories[i];
+            if (_result?.Categories.FirstOrDefault(s => s.Category.Id == c.Id) is { } s)
+                _subtitle.Text = c.Title + ": " + Describe(s);
+            if (_groups.TryGetValue(c.Id, out var group)) group.BringIntoView();
+        };
+        Loaded += (_, _) =>
+        {
+            if (_started) return;
+            _started = true;
+            ShowIdle();
+        };
+        Unloaded += (_, _) => _scanCts?.Cancel();
+    }
+
+    // ---------- roda ----------
+
+    private void ShowIdle()
+    {
+        _wheel.Core.Running = false;
+        _wheel.Core.Accent = YellowColor;
+        _wheel.Core.Jump(100);
+        _wheel.Number.Visibility = Visibility.Collapsed;
+        _wheel.Caption.Text = "drivers e BIOS";
+        _title.Text = "Seus drivers estão em dia?";
+        _subtitle.Text = "Clique em Verificar no centro da roda. A verificação só lê: não instala nem muda nada.";
+        RefreshNodes();
+        SetCenter();
+    }
+
+    private void RefreshNodes()
+    {
+        var nodes = new List<WheelNode>(DriverScan.Categories.Count);
+        for (int i = 0; i < DriverScan.Categories.Count; i++)
+        {
+            var c = DriverScan.Categories[i];
+            var s = _result?.Categories.FirstOrDefault(x => x.Category.Id == c.Id);
+            if (_live[i] is { } live)
+                nodes.Add(new WheelNode(c.Title, live, _liveState[i] ?? WheelState.Pending, c.Glyph, c.Title));
+            else if (s is null)
+                nodes.Add(new WheelNode(c.Title, _busy ? "Aguardando" : "Não verificado", WheelState.Pending, c.Glyph, c.Title));
+            else
+                nodes.Add(new WheelNode(c.Title, s.Status, s.State, c.Glyph, c.Title + ": " + Describe(s)));
         }
-        catch (Exception ex)
+        _wheel.SetNodes(nodes);
+        _wheel.Active = _working;
+    }
+
+    private string Describe(CategorySummary s)
+    {
+        if (s.Category.Id == DriverScan.Bios)
+            return _result?.Board is { } b
+                ? $"{b.Brand} {b.Model}, BIOS {b.Bios}" + (b.BiosDate is { } d ? $" de {d:dd/MM/yyyy}" : "") + ". O MB não atualiza a BIOS: use Procurar mais nova."
+                : "não deu para ler a placa-mãe.";
+        if (s.Items.Count == 0) return s.Status.ToLowerInvariant() + ".";
+        return string.Join("; ", s.Items.Take(3).Select(i => i.Device)) + (s.Items.Count > 3 ? $" (+{s.Items.Count - 3})" : "") + ".";
+    }
+
+    private int Selectable => _result is null ? 0 : _result.Items.Count(i => i.CanInstall && _boxes.TryGetValue(i.Key, out var b) && b.IsChecked == true);
+
+    private void SetCenter()
+    {
+        if (_installing) { _wheel.CenterButton.Content = null; return; }
+        if (_busy)
         {
-            Body.Children.Add(Muted("Não foi possível ler a placa de vídeo: " + ex.Message));
+            _wheel.CenterButton.Content = CenterButton("Parar", false, "Parar a verificação", "Para a verificação. Nada foi mudado no PC.", () => { _scanCts?.Cancel(); return Task.CompletedTask; });
             return;
         }
-
-        foreach (var gpu in gpus) Body.Children.Add(GpuCard(gpu));
-
-        Body.Children.Add(Muted("A NVIDIA é atualizada direto do servidor oficial dela, com conferência da assinatura digital. AMD e Intel usam o Windows Update; se ele não tiver a versão mais nova, abra a página oficial do fabricante."));
-        _ = ShowMoreAsync();
+        int n = Selectable;
+        _wheel.CenterButton.Content = n > 0
+            ? CenterButton("Instalar", true, "Instalar os drivers marcados", "Instala os drivers marcados na lista, um tipo de cada vez, com ponto de restauração antes.", InstallSelectedAsync)
+            : CenterButton(_result is null ? "Verificar" : "Verificar de novo", true, "Verificar os drivers", "Lê os drivers e procura versões novas, sem mudar nada.", ScanAsync);
     }
 
-    private readonly StackPanel _more = new();
-    private readonly TextBox _driverSearch = new() { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 4, 0, 6) };
-    private readonly CheckBox _showGeneric = new() { Content = "Mostrar os genéricos do Windows", Margin = new Thickness(0, 0, 0, 6) };
-    private readonly StackPanel _driverList = new();
-    private readonly StackPanel _installedHost = new();
-
-    private Button Tiny(string text, Func<Task> click, bool primary = false)
+    private Button CenterButton(string label, bool primary, string name, string tip, Func<Task> click)
     {
-        var b = new Button { Content = text, Style = (Style)FindResource(primary ? "PrimaryButton" : "GhostButton"), Padding = new Thickness(9, 1, 9, 2), FontSize = 11.5, Margin = new Thickness(6, 0, 0, 0) };
+        var b = new Button
+        {
+            Content = label, Style = (Style)FindResource(primary ? "PrimaryButton" : "GhostButton"),
+            Padding = new Thickness(18, 4, 18, 4), FontSize = 12.5, ToolTip = tip,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(b, name);
         b.Click += async (_, _) => await click();
         return b;
     }
-    private IReadOnlyList<MBExtreme.Core.Drivers.InstalledDriver> _drivers = Array.Empty<MBExtreme.Core.Drivers.InstalledDriver>();
 
-    /// <summary>Aparelhos com problema (no alto), placa-mãe, backup e a lista de todos os drivers.</summary>
-    private async Task ShowMoreAsync()
+    private Button Chip(string text, bool primary, string name, Func<Task> click)
     {
-        if (!Body.Children.Contains(_more)) Body.Children.Add(_more);
-        _more.Children.Clear();
-        _more.Children.Add(Muted("Lendo os aparelhos e os drivers..."));
-        IReadOnlyList<MBExtreme.Core.Drivers.ProblemDevice> problems;
-        MBExtreme.Core.Drivers.Motherboard? board;
-        try
+        var b = new Button
         {
-            (problems, board, _drivers) = await Task.Run(() => (MBExtreme.Core.Drivers.DeviceDrivers.Problems(), MBExtreme.Core.Drivers.DeviceDrivers.Board(), MBExtreme.Core.Drivers.DeviceDrivers.All()));
-        }
-        catch (Exception ex) when (ex is System.Management.ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
-        {
-            _more.Children.Clear();
-            _more.Children.Add(Muted("Não foi possível ler os drivers: " + ex.Message));
-            return;
-        }
-        _more.Children.Clear();
-
-        // aparelhos com problema vão para o topo da página
-        _problems = problems;
-        foreach (var old in Body.Children.OfType<FrameworkElement>().Where(e => e.Tag as string == "problem").ToList()) Body.Children.Remove(old);
-        int at = 0;
-        if (problems.Count > 0)
-        {
-            var title = Heading($"Aparelhos sem driver ou com problema ({problems.Count})");
-            title.Tag = "problem";
-            title.Foreground = Brush("BadBrush");
-            Body.Children.Insert(at++, title);
-
-            var intro = Muted("O MB Extreme procura o driver de cada aparelho direto no Windows Update (fonte oficial da Microsoft) e instala aqui mesmo, sem abrir o site do fabricante.");
-            intro.Tag = "problem";
-            Body.Children.Insert(at++, intro);
-
-            var allButton = SmallButton("Baixar os drivers que faltam", async (_, _) => await FetchAllMissingAsync(), true);
-            allButton.Tag = "problem";
-            allButton.Margin = new Thickness(0, 4, 0, 8);
-            Body.Children.Insert(at++, allButton);
-
-            var table = new MBExtreme.UI.Controls.CompactTable(new[]
-            {
-                new MBExtreme.UI.Controls.TableColumn("Aparelho"), new MBExtreme.UI.Controls.TableColumn("Tipo", 150),
-                new MBExtreme.UI.Controls.TableColumn("Problema"), new MBExtreme.UI.Controls.TableColumn("", 250, HorizontalAlignment.Right),
-            }, checks: false) { Tag = "problem", Margin = new Thickness(0, 0, 0, 10) };
-            table.SetRows(problems.Select(p =>
-            {
-                var device = p;
-                var kind = MBExtreme.Core.Drivers.DriverKinds.Of(p.Class + " " + p.Name);
-                var right = new StackPanel { Orientation = Orientation.Horizontal };
-                right.Children.Add(Tiny("Baixar e instalar", async () => await FetchDeviceAsync(device), true));
-                right.Children.Add(Tiny("Copiar ID", () => { if (TryCopy(device.DeviceId)) SetStatus("ID copiado.", "OkBrush"); return Task.CompletedTask; }));
-                return new MBExtreme.UI.Controls.TableRow(null, MBExtreme.UI.Controls.CompactTable.Glyph(kind.Glyph, "WarnBrush"), new object[]
-                {
-                    p.Name, kind.Title, $"{p.Explanation} (código {p.Code})", right,
-                });
-            }).ToList());
-            Body.Children.Insert(at++, table);
-        }
-        _missingStat.Value.Text = problems.Count.ToString();
-        _missingStat.Value.Foreground = Brush(problems.Count > 0 ? "WarnBrush" : "OkBrush");
-        _missingStat.Detail.Text = problems.Count > 0 ? "aparelhos sem driver ou com erro" : "nenhum aparelho sem driver";
-
-        if (board is not null)
-        {
-            _more.Children.Add(Heading("Placa-mãe"));
-            var info = new StackPanel();
-            info.Children.Add(new TextBlock { Text = $"{board.Brand} {board.Model}", FontSize = 14, FontWeight = FontWeights.SemiBold });
-            info.Children.Add(Muted($"Fabricante: {board.Manufacturer} · BIOS {board.Bios}" + (board.BiosDate is { } d ? $" ({d:dd/MM/yyyy})" : "")));
-            info.Children.Add(Muted("Na página do fabricante ficam os drivers de chipset, som, rede e a BIOS do seu modelo. Se ela não abrir direto no modelo, copie o modelo acima e cole na busca do site.", 11.5));
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            if (board.SupportUrl is { } url) buttons.Children.Add(SmallButton($"Abrir suporte da {board.Brand}", (_, _) => Open(url), true));
-            buttons.Children.Add(SmallButton("Copiar modelo", (_, _) => TryCopy(board.Model)));
-            info.Children.Add(buttons);
-            _more.Children.Add(CardOf(info));
-        }
-
-        _more.Children.Add(Heading("Backup dos drivers"));
-        var backup = new StackPanel();
-        backup.Children.Add(Muted("Salva uma cópia dos drivers instalados (menos os que já vêm com o Windows) e das redes Wi-Fi num pendrive, para devolver tudo depois de formatar."));
-        backup.Children.Add(SmallButton("Abrir Backup para formatar", (_, _) => MainWindow.Current?.Go("formatbackup"), true));
-        _more.Children.Add(CardOf(backup));
-
-        _installedHost.Children.Clear();
-        _more.Children.Add(UiTree.Free(_installedHost));
-        _installedHost.Children.Add(Heading("Drivers instalados"));
-        System.Windows.Automation.AutomationProperties.SetName(_driverSearch, "Procurar driver por aparelho, fabricante ou versão");
-        _driverSearch.TextChanged -= FilterChanged;
-        _driverSearch.TextChanged += FilterChanged;
-        _showGeneric.Foreground = Brush("TextBrush");
-        _showGeneric.Click -= GenericChanged;
-        _showGeneric.Click += GenericChanged;
-        _installedHost.Children.Add(UiTree.Free(_driverSearch));
-        _installedHost.Children.Add(UiTree.Free(_showGeneric));
-        _installedHost.Children.Add(UiTree.Free(_driverList));
-        FillDrivers();
-        _installedStat.Value.Text = _drivers.Count(d => !d.IsWindowsGeneric).ToString();
-        _installedStat.Detail.Text = $"+ {_drivers.Count(d => d.IsWindowsGeneric)} genéricos do Windows · ficam ocultos";
-        ApplyView();
+            Content = text, Style = (Style)FindResource(primary ? "PrimaryButton" : "GhostButton"),
+            Padding = new Thickness(8, 1, 8, 2), FontSize = 11, Margin = new Thickness(0, 0, 6, 0),
+        };
+        System.Windows.Automation.AutomationProperties.SetName(b, name);
+        b.Click += async (_, _) => await click();
+        return b;
     }
 
-    private void FilterChanged(object sender, TextChangedEventArgs e) => FillDrivers();
-    private void GenericChanged(object sender, RoutedEventArgs e) => FillDrivers();
+    /// <summary>Botões embaixo do nome de cada item da roda.</summary>
+    private FrameworkElement? NodeActions(int i)
+    {
+        if (_busy || i < 0 || i >= DriverScan.Categories.Count) return null;
+        var c = DriverScan.Categories[i];
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        if (c.Id == DriverScan.Bios)
+        {
+            if (_result is null) return null;
+            row.Children.Add(Chip("Procurar mais nova", true, "Procurar BIOS mais nova no site do fabricante", () => { OpenBiosSite(); return Task.CompletedTask; }));
+            row.Children.Add(Chip("Como atualizar", false, "Como atualizar a BIOS com segurança", () => { ShowBiosTips(); return Task.CompletedTask; }));
+            return row;
+        }
+        if (_result?.Categories.FirstOrDefault(s => s.Category.Id == c.Id) is not { } sum) return null;
+        var installable = sum.Items.Where(x => x.CanInstall).ToList();
+        if (installable.Count > 0)
+            row.Children.Add(Chip("Instalar", true, "Instalar: " + c.Title, () => InstallAsync(installable)));
+        string? page = sum.Page ?? sum.Items.FirstOrDefault(x => !x.CanInstall && x.Page is not null)?.Page;
+        if (page is not null)
+            row.Children.Add(Chip("Página oficial", installable.Count == 0, "Página oficial: " + c.Title, () => { Open(page); return Task.CompletedTask; }));
+        return row.Children.Count > 0 ? row : null;
+    }
+
+    private void SetProgress(double pct, string caption)
+    {
+        _wheel.Core.AnimateTo(pct);
+        _wheel.Number.Text = $"{pct:0}%";
+        _wheel.Caption.Text = caption;
+    }
+
+    private void BeginWork(bool installing)
+    {
+        _busy = true;
+        _installing = installing;
+        _wheel.Selected = -1;
+        _wheel.Core.Running = true;
+        _wheel.Core.Accent = YellowColor;
+        _wheel.Core.Jump(0);
+        _wheel.Number.Foreground = Yellow;
+        _wheel.Number.Visibility = Visibility.Visible;
+        Array.Clear(_live);
+        Array.Clear(_liveState);
+        RefreshNodes();
+        SetCenter();
+        _wheel.RefreshActions();
+    }
+
+    private void EndWork()
+    {
+        _busy = false;
+        _installing = false;
+        _working = -1;
+        Array.Clear(_live);
+        Array.Clear(_liveState);
+        _wheel.Core.Running = false;
+    }
+
+    // ---------- verificar ----------
+
+    private async Task ScanAsync()
+    {
+        if (_busy) return;
+        _scanCts?.Cancel();
+        var cts = _scanCts = new CancellationTokenSource();
+        var token = cts.Token;
+        BeginWork(false);
+        _title.Text = "Verificando os drivers...";
+        _subtitle.Text = "Só leitura: nada é instalado nem mudado agora.";
+        _listHost.Children.Clear();
+        _boxes.Clear();
+        _groups.Clear();
+        var notes = new List<string>();
+        try
+        {
+            SetProgress(5, "lendo o PC");
+            var (installed, problems, board, gpus) = await Task.Run(() =>
+            {
+                var a = Safe(DeviceDrivers.All, notes, "os drivers instalados") ?? Array.Empty<InstalledDriver>();
+                var p = Safe(DeviceDrivers.Problems, notes, "os aparelhos com problema") ?? Array.Empty<ProblemDevice>();
+                var b = Safe(DeviceDrivers.Board, notes, "a placa-mãe");
+                var g = Safe(DriverService.GpuDrivers, notes, "a placa de vídeo") ?? Array.Empty<GpuDriverInfo>();
+                return (a, p, b, g);
+            });
+            _gpus = gpus;
+            token.ThrowIfCancellationRequested();
+
+            SetProgress(20, "Windows Update");
+            _subtitle.Text = "Procurando drivers novos no Windows Update. Pode levar alguns minutos.";
+            var wuTask = Task.Run(() => Safe(DriverService.SearchWindowsUpdateDrivers, notes, "o Windows Update"));
+            var nvTask = LatestNvidiaAsync(gpus, token);
+            var pending = await wuTask;
+            token.ThrowIfCancellationRequested();
+            SetProgress(55, "NVIDIA");
+            var nvidia = await nvTask;
+            token.ThrowIfCancellationRequested();
+
+            var result = DriverScan.Build(installed, problems, pending, gpus, nvidia, board, DateTime.Now);
+
+            // mostra o resultado item por item na roda
+            for (int i = 0; i < DriverScan.Categories.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                _working = i;
+                _live[i] = "Verificando...";
+                RefreshNodes();
+                SetProgress(60 + 40.0 * i / DriverScan.Categories.Count, DriverScan.Categories[i].Title.ToLowerInvariant());
+                await Task.Delay(MinStep, token);
+                _live[i] = null;
+                _result = new DriverScanResult(result.Categories.Take(i + 1).ToList(), result.Items, result.Board, result.UpdatesChecked);
+            }
+            _result = result;
+            EndWork();
+            ShowResult(notes);
+        }
+        catch (OperationCanceledException)
+        {
+            EndWork();
+            _result = null;
+            ShowIdle();
+            _subtitle.Text = "Verificação parada. Nada foi mudado no PC.";
+        }
+    }
+
+    private static T? Safe<T>(Func<T> read, List<string> notes, string what) where T : class?
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is System.Management.ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
+                                   or InvalidOperationException or Win32Exception or IOException)
+        {
+            lock (notes) notes.Add($"Não deu para ler {what}.");
+            return null;
+        }
+    }
+
+    private static async Task<NvidiaLatest?> LatestNvidiaAsync(IReadOnlyList<GpuDriverInfo> gpus, CancellationToken token)
+    {
+        var nv = gpus.FirstOrDefault(g => g.Vendor == GpuVendor.Nvidia);
+        if (nv is null) return null;
+        if (_latestCache is { } c && c.Gpu == nv.Name && DateTime.Now - c.At < TimeSpan.FromHours(1)) return c.Latest;
+        try
+        {
+            var latest = await NvidiaDriverUpdater.FindLatestAsync(nv.Name, token);
+            _latestCache = (nv.Name, latest, DateTime.Now);
+            return latest;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException || (ex is TaskCanceledException && !token.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+
+    private void ShowResult(IReadOnlyList<string> notes)
+    {
+        var r = _result!;
+        int n = r.Installable;
+        var color = r.Items.Any(i => i.Kind == DriverItemKind.Missing) ? Brush("BadBrush") : n > 0 ? Yellow : Brush("OkBrush");
+        _wheel.Core.Accent = color is Media.SolidColorBrush sb ? sb.Color : YellowColor;
+        _wheel.Core.Jump(100);
+        _wheel.Number.Foreground = color;
+        _wheel.Number.Text = n > 0 ? n.ToString() : "OK";
+        _wheel.Caption.Text = n == 1 ? "atualização" : n > 1 ? "atualizações" : "drivers em dia";
+        System.Windows.Automation.AutomationProperties.SetName(_wheel.Core, n > 0 ? $"{n} drivers para instalar" : "Drivers em dia");
+        _title.Text = n > 0 ? (n == 1 ? "1 driver para instalar" : $"{n} drivers para instalar") : r.Items.Count > 0 ? "Precisa do site do fabricante" : "Tudo em dia";
+        _subtitle.Text = DriverScan.Summary(r) + (notes.Count > 0 ? " " + string.Join(" ", notes) : "") +
+            (n > 0 ? " Confira a lista e clique em Instalar no centro." : "");
+        RefreshNodes();
+        BuildList();
+        SetCenter();
+        _wheel.RefreshActions();
+    }
+
+    // ---------- lista ----------
+
+    private void BuildList()
+    {
+        _listHost.Children.Clear();
+        _boxes.Clear();
+        _groups.Clear();
+        if (_result is not { } r || r.Items.Count == 0) return;
+
+        foreach (var s in r.Categories.Where(s => s.Items.Count > 0))
+        {
+            var group = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var head = Heading($"{s.Category.Title} · {s.Status}");
+            head.Margin = new Thickness(0, 6, 0, 4);
+            group.Children.Add(head);
+            var rows = new StackPanel();
+            foreach (var item in s.Items) rows.Children.Add(ItemRow(item));
+            group.Children.Add(CardOf(rows));
+            _groups[s.Category.Id] = group;
+            _listHost.Children.Add(group);
+        }
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        buttons.Children.Add(SmallButton("Instalar selecionados", async (_, _) => await InstallSelectedAsync(), true));
+        buttons.Children.Add(SmallButton("Marcar todos", (_, _) => SetAll(true)));
+        buttons.Children.Add(SmallButton("Desmarcar todos", (_, _) => SetAll(false)));
+        _listHost.Children.Add(buttons);
+        _listHost.Children.Add(Muted("Antes de instalar, o MB cria um ponto de restauração. Para voltar, use a Central Desfazer. A NVIDIA vem do servidor oficial dela; " +
+            "AMD e Intel vêm do Windows Update (para a versão mais nova, use a Página oficial).", 11.5));
+    }
+
+    private void SetAll(bool on)
+    {
+        foreach (var b in _boxes.Values.Where(b => b.IsEnabled)) b.IsChecked = on;
+    }
+
+    private UIElement ItemRow(DriverItem item)
+    {
+        var g = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var box = new CheckBox { IsChecked = item.CanInstall, IsEnabled = item.CanInstall, VerticalAlignment = VerticalAlignment.Center };
+        System.Windows.Automation.AutomationProperties.SetName(box, "Instalar: " + item.Device);
+        box.Click += (_, _) => SetCenter();
+        if (item.CanInstall) _boxes[item.Key] = box;
+        g.Children.Add(box);
+
+        var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        name.Children.Add(new TextBlock { Text = item.Device, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = item.Device });
+        string kind = item.Kind == DriverItemKind.Missing ? item.Current : "Atualização";
+        string source = item.Source switch { DriverSource.Nvidia => "NVIDIA", DriverSource.WindowsUpdate => "Windows Update", _ => "Sem driver automático" };
+        var detail = Muted($"{kind} · {source}", 11.5);
+        detail.TextTrimming = TextTrimming.CharacterEllipsis;
+        detail.ToolTip = item.Tip.Length > 0 ? item.Tip : null;
+        name.Children.Add(detail);
+        Grid.SetColumn(name, 1);
+        g.Children.Add(name);
+
+        string versions = item.New.Length == 0 ? "Procure no site do fabricante"
+            : item.Current.Length > 0 && item.Kind == DriverItemKind.Update ? $"{item.Current} → {item.New}" : "Nova: " + item.New;
+        var v = new TextBlock { Text = versions, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = versions,
+            Foreground = item.CanInstall ? Brush("TextBrush") : Brush("WarnBrush"), Margin = new Thickness(0, 0, 8, 0) };
+        Grid.SetColumn(v, 2);
+        g.Children.Add(v);
+
+        var date = new TextBlock { Text = FormatDate(item.Date), FontSize = 12, Foreground = Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(date, 3);
+        g.Children.Add(date);
+
+        if (item.Page is { } page)
+        {
+            var b = SmallButton("Página oficial", (_, _) => Open(page));
+            b.VerticalAlignment = VerticalAlignment.Center;
+            System.Windows.Automation.AutomationProperties.SetName(b, "Página oficial: " + item.Device);
+            Grid.SetColumn(b, 4);
+            g.Children.Add(b);
+        }
+        return new Border { Child = g, BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = Brush("Surface2Brush"), Padding = new Thickness(0, 2, 0, 2) };
+    }
+
+    /// <summary>"2026-11-01", "11/1/2026 12:00:00 AM" ou vazio, em dd/MM/aaaa.</summary>
+    private static string FormatDate(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "—";
+        foreach (var culture in new[] { System.Globalization.CultureInfo.InvariantCulture, System.Globalization.CultureInfo.CurrentCulture })
+            if (DateTime.TryParse(text, culture, System.Globalization.DateTimeStyles.None, out var d)) return d.ToString("dd/MM/yyyy");
+        return text.Length > 10 ? text[..10] : text;
+    }
+
+    // ---------- instalar ----------
+
+    private Task InstallSelectedAsync()
+    {
+        if (_result is null) return Task.CompletedTask;
+        var chosen = _result.Items.Where(i => i.CanInstall && _boxes.TryGetValue(i.Key, out var b) && b.IsChecked == true).ToList();
+        if (chosen.Count == 0)
+        {
+            MessageBox.Show("Marque na lista os drivers que quer instalar.", "Drivers", MessageBoxButton.OK, MessageBoxImage.Information);
+            return Task.CompletedTask;
+        }
+        return InstallAsync(chosen);
+    }
+
+    private async Task InstallAsync(IReadOnlyList<DriverItem> chosen)
+    {
+        if (_busy) return;
+        var plan = DriverScan.InstallPlan(chosen);
+        int total = plan.Sum(p => p.Items.Count);
+        if (total == 0) return;
+        var answer = MessageBox.Show(
+            $"Instalar {total} driver(s)?\n\n" +
+            "• Um ponto de restauração é criado antes.\n" +
+            "• Um tipo de cada vez, na ordem da roda.\n" +
+            "• A tela pode piscar. Salve o que estiver aberto.\n" +
+            "• Pode ser preciso reiniciar o PC no final.",
+            "Instalar drivers", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        BeginWork(true);
+        _title.Text = "Instalando os drivers...";
+        _subtitle.Text = "Criando o ponto de restauração.";
+        SetProgress(2, "ponto de restauração");
+        var restore = await Task.Run(() => RestorePointService.TryCreate("MB Extreme - antes dos drivers"));
+        if (!restore.Ok)
+        {
+            var go = MessageBox.Show("Não deu para criar o ponto de restauração" + (restore.Error is { Length: > 0 } e ? $" ({e})" : "") +
+                ".\n\nSem ele, não dá para voltar pela Restauração do Sistema. Instalar mesmo assim?",
+                "Ponto de restauração", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (go != MessageBoxResult.Yes)
+            {
+                EndWork();
+                ShowResult(Array.Empty<string>());
+                _subtitle.Text = "Instalação cancelada. Nada foi mudado.";
+                return;
+            }
+        }
+
+        int done = 0, failed = 0;
+        bool reboot = false;
+        var messages = new List<string>();
+        for (int g = 0; g < plan.Count; g++)
+        {
+            var (category, items) = plan[g];
+            int index = DriverScan.Categories.ToList().FindIndex(c => c.Id == category.Id);
+            _working = index;
+            _live[index] = "Instalando...";
+            _liveState[index] = WheelState.Pending;
+            RefreshNodes();
+            SetProgress(5 + 90.0 * g / plan.Count, category.Title.ToLowerInvariant());
+            _subtitle.Text = $"Instalando {category.Title} ({items.Count} driver(s)).";
+
+            var (ok, rb, msg) = await InstallGroupAsync(items);
+            reboot |= rb;
+            if (ok) done += items.Count; else failed += items.Count;
+            if (msg.Length > 0) messages.Add($"{category.Title}: {msg}");
+            _live[index] = ok ? (rb ? "Instalado (reinicie)" : "Instalado") : "Não instalou";
+            _liveState[index] = ok ? WheelState.Ok : WheelState.Bad;
+            RefreshNodes();
+        }
+        _working = -1;
+        SetProgress(100, "concluído");
+
+        string summary = $"{done} driver(s) instalado(s)" + (failed > 0 ? $", {failed} não instalou(aram)" : "") + ".";
+        var result = failed > 0 && done == 0 ? OperationResult.Fail(summary) : reboot ? OperationResult.Reboot(summary + " Reinicie o PC para terminar.") : OperationResult.Ok(summary);
+        OperationJournal.Shared.Record(new OperationInfo("drivers.install", OperationKind.Driver, $"Drivers instalados em {DateTime.Now:dd/MM/yyyy}",
+            OperationRisk.Medium, NeedsAdmin: true, TargetId: restore.Ok ? "MB Extreme - antes dos drivers" : null), result, DateTimeOffset.Now);
+
+        MessageBox.Show(summary + (reboot ? "\n\nReinicie o PC para terminar a instalação." : "") +
+            (messages.Count > 0 ? "\n\n" + string.Join("\n", messages.Take(6)) : "") +
+            "\n\nPara voltar, use a Central Desfazer.",
+            "Drivers", MessageBoxButton.OK, failed > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+
+        EndWork();
+        _result = null;
+        await ScanAsync();   // confere de novo o que ficou
+    }
+
+    private async Task<(bool Ok, bool Reboot, string Message)> InstallGroupAsync(IReadOnlyList<DriverItem> items)
+    {
+        bool ok = true, reboot = false;
+        var notes = new List<string>();
+        var nvidia = items.FirstOrDefault(i => i.Source == DriverSource.Nvidia);
+        if (nvidia is not null && _gpus.FirstOrDefault(g => g.Vendor == GpuVendor.Nvidia) is { } gpu)
+        {
+            var progress = new Progress<ProgressEvent>(e => _wheel.Caption.Text = e.Message.Length > 30 ? "NVIDIA" : e.Message.ToLowerInvariant());
+            try
+            {
+                var r = await NvidiaDriverUpdater.UpdateAsync(gpu, progress, CancellationToken.None);
+                ok &= r.Ok;
+                reboot |= r.RebootRecommended;
+                if (!r.Ok) notes.Add(r.Message);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or Win32Exception or OperationCanceledException)
+            {
+                ok = false;
+                notes.Add(ex.Message);
+            }
+        }
+
+        var ids = items.Where(i => i.Source == DriverSource.WindowsUpdate).SelectMany(i => i.UpdateIds).Distinct().ToList();
+        if (ids.Count > 0)
+        {
+            try
+            {
+                var r = await Task.Run(() => DriverService.InstallWindowsUpdateDrivers(ids));
+                ok &= r.Ok;
+                reboot |= r.RebootRequired;
+                if (!r.Ok) notes.Add(r.Message);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException or System.Runtime.InteropServices.COMException)
+            {
+                ok = false;
+                notes.Add(ex.Message);
+            }
+        }
+        return (ok, reboot, string.Join(" ", notes));
+    }
+
+    // ---------- BIOS ----------
+
+    private void OpenBiosSite()
+    {
+        if (_result?.Board is { } b)
+            Open(b.SupportUrl ?? "https://www.google.com/search?q=" + Uri.EscapeDataString($"{b.Manufacturer} {b.Model} BIOS download"));
+    }
+
+    private static void ShowBiosTips() =>
+        MessageBox.Show("Como atualizar a BIOS com segurança:\n\n" + string.Join("\n\n", BiosGuide.UpdateChecklist().Select(t => "• " + t)),
+            "BIOS", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    // ---------- mais opções ----------
+
+    private bool _moreLoaded;
+    private IReadOnlyList<InstalledDriver> _drivers = Array.Empty<InstalledDriver>();
+    private bool _showAll;
+    private readonly TextBox _driverSearch = new() { Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 4, 0, 6) };
+    private readonly StackPanel _driverList = new();
+
+    private async Task LoadMoreAsync()
+    {
+        _moreLoaded = true;
+        _moreHost.Children.Clear();
+
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        tools.Children.Add(SmallButton("Remover drivers", (_, _) => MainWindow.Current?.Go("driver-removal")));
+        tools.Children.Add(SmallButton("Backup para formatar", (_, _) => MainWindow.Current?.Go("formatbackup")));
+        tools.Children.Add(SmallButton("Como atualizar a BIOS", (_, _) => ShowBiosTips()));
+        _moreHost.Children.Add(tools);
+
+        _moreHost.Children.Add(Heading("Drivers instalados"));
+        _moreHost.Children.Add(Choice(new[] { "Instalados", "Tudo" }, 0, i => { _showAll = i == 1; FillDrivers(); }));
+        System.Windows.Automation.AutomationProperties.SetName(_driverSearch, "Procurar driver por aparelho, fabricante ou versão");
+        _driverSearch.TextChanged += (_, _) => FillDrivers();
+        _moreHost.Children.Add(Free(_driverSearch));
+        _moreHost.Children.Add(Free(_driverList));
+        _driverList.Children.Add(Muted("Lendo os drivers..."));
+
+        var notes = new List<string>();
+        _drivers = await Task.Run(() => Safe(DeviceDrivers.All, notes, "os drivers instalados")) ?? Array.Empty<InstalledDriver>();
+        FillDrivers();
+        if (notes.Count > 0) _driverList.Children.Insert(0, Muted(notes[0]));
+    }
 
     private void FillDrivers()
     {
         _driverList.Children.Clear();
         string q = _driverSearch.Text.Trim();
-        var list = _drivers.Where(d => _showGeneric.IsChecked == true || !d.IsWindowsGeneric)
+        var list = _drivers.Where(d => _showAll || !d.IsWindowsGeneric)
             .Where(d => q.Length == 0 || d.Device.Contains(q, StringComparison.CurrentCultureIgnoreCase) || d.Manufacturer.Contains(q, StringComparison.CurrentCultureIgnoreCase) || d.Version.Contains(q, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        _driverList.Children.Add(Muted($"{list.Count} de {_drivers.Count} drivers" + (_showGeneric.IsChecked == true ? "" : $" ({_drivers.Count(d => d.IsWindowsGeneric)} genéricos do Windows escondidos)"), 11.5));
-        var table = new MBExtreme.UI.Controls.CompactTable(new[]
+        int generic = _drivers.Count(d => d.IsWindowsGeneric);
+        _driverList.Children.Add(Muted($"{list.Count} de {_drivers.Count} drivers" + (_showAll ? "" : $" ({generic} genéricos do Windows escondidos; veja em Tudo)"), 11.5));
+        var table = new CompactTable(new[]
         {
-            new MBExtreme.UI.Controls.TableColumn("Aparelho"), new MBExtreme.UI.Controls.TableColumn("Tipo", 150), new MBExtreme.UI.Controls.TableColumn("Fabricante", 170),
-            new MBExtreme.UI.Controls.TableColumn("Versão", 130), new MBExtreme.UI.Controls.TableColumn("Data", 90), new MBExtreme.UI.Controls.TableColumn("Assinatura", 100),
+            new TableColumn("Aparelho"), new TableColumn("Tipo", 150), new TableColumn("Fabricante", 170),
+            new TableColumn("Versão", 130), new TableColumn("Data", 90), new TableColumn("Assinatura", 100),
         }, checks: false);
-        table.SetRows(list.OrderBy(d => MBExtreme.Core.Drivers.DriverKinds.Of(d.Class + " " + d.Device).Title).ThenBy(d => d.Device, StringComparer.CurrentCultureIgnoreCase).Take(400).Select(d =>
+        table.SetRows(list.OrderBy(d => DriverKinds.Of(d.Class + " " + d.Device).Title).ThenBy(d => d.Device, StringComparer.CurrentCultureIgnoreCase).Take(400).Select(d =>
         {
-            var kind = MBExtreme.Core.Drivers.DriverKinds.Of(d.Class + " " + d.Device);
-            return new MBExtreme.UI.Controls.TableRow(null, MBExtreme.UI.Controls.CompactTable.Glyph(kind.Glyph), new object[]
+            var kind = DriverKinds.Of(d.Class + " " + d.Device);
+            return new TableRow(null, CompactTable.Glyph(kind.Glyph), new object[]
             {
                 d.Device, kind.Title, d.Manufacturer, d.Version, d.Date is { } date ? date.ToString("dd/MM/yyyy") : "—",
-                MBExtreme.UI.Controls.CompactTable.Badge(d.Signed ? "Assinado" : "Sem assinatura", d.Signed ? "OkBrush" : "WarnBrush"),
+                CompactTable.Badge(d.Signed ? "Assinado" : "Sem assinatura", d.Signed ? "OkBrush" : "WarnBrush"),
             }, ToolTip: d.Inf);
         }).ToList());
         _driverList.Children.Add(table);
     }
-
-    private static void StartTool(string tool)
-    {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tool) { UseShellExecute = true }); }
-        catch (System.ComponentModel.Win32Exception) { }
-    }
-
-    private Border GpuCard(GpuDriverInfo gpu)
-    {
-        string version = gpu.Vendor == GpuVendor.Nvidia
-            ? $"Versão {gpu.DisplayVersion} (Windows: {gpu.WindowsVersion})"
-            : $"Versão {gpu.WindowsVersion}";
-        string date = gpu.DriverDate is { } d ? " · " + d.ToString("dd/MM/yyyy") : "";
-
-        var text = new StackPanel();
-        text.Children.Add(new TextBlock { Text = gpu.Name, FontSize = 14, FontWeight = FontWeights.SemiBold });
-        text.Children.Add(Muted(version + date));
-        var status = Muted(gpu.Vendor == GpuVendor.Nvidia ? "Verificando a versão mais nova..." : "");
-        status.Margin = new Thickness(0, 4, 0, 0);
-        text.Children.Add(status);
-
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        buttons.Children.Add(SmallButton("Atualizar", async (_, _) => await UpdateGpuAsync(gpu), true));
-        buttons.Children.Add(SmallButton("Página oficial", (_, _) => Open(DriverService.OfficialPage(gpu.Vendor))));
-        if (gpu.Vendor == GpuVendor.Intel)
-            buttons.Children.Add(SmallButton("Intel DSA", async (_, _) => await WingetAsync("Intel.IntelDriverAndSupportAssistant")));
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(text);
-        Grid.SetColumn(buttons, 1);
-        grid.Children.Add(buttons);
-
-        if (gpu.Vendor == GpuVendor.Nvidia) _ = CheckLatestAsync(gpu, status);
-        return CardOf(grid);
-    }
-
-    private async Task CheckLatestAsync(GpuDriverInfo gpu, TextBlock status)
-    {
-        try
-        {
-            NvidiaLatest? latest;
-            if (_latestCache is { } cache && cache.Gpu == gpu.Name && DateTime.Now - cache.At < TimeSpan.FromMinutes(30))
-            {
-                latest = cache.Latest;
-            }
-            else
-            {
-                latest = await NvidiaDriverUpdater.FindLatestAsync(gpu.Name, CancellationToken.None);
-                _latestCache = (gpu.Name, latest, DateTime.Now);
-            }
-
-            if (latest is null)
-            {
-                status.Text = "Não achei esta placa no catálogo da NVIDIA. Use a página oficial.";
-                status.Foreground = Brush("WarnBrush");
-            }
-            else if (NvidiaDriverUpdater.CompareVersions(latest.Version, gpu.DisplayVersion) > 0)
-            {
-                status.Text = $"Nova versão disponível: {latest.Version}";
-                status.Foreground = Brush("OkBrush");
-            }
-            else
-            {
-                status.Text = "Seu driver está na versão mais nova.";
-                status.Foreground = Brush("OkBrush");
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
-        {
-            status.Text = "Não consegui verificar a versão mais nova (sem internet?).";
-        }
-    }
-
-    private async Task UpdateGpuAsync(GpuDriverInfo gpu)
-    {
-        if (gpu.Vendor == GpuVendor.Nvidia) await UpdateNvidiaAsync(gpu);
-        else if (gpu.Vendor is GpuVendor.Amd or GpuVendor.Intel) await UpdateViaWindowsUpdateAsync(gpu);
-        else MessageBox.Show("Esta placa não é NVIDIA, AMD ou Intel. Use a página oficial do fabricante.");
-    }
-
-    private async Task UpdateNvidiaAsync(GpuDriverInfo gpu)
-    {
-        var answer = MessageBox.Show(
-            "Baixar e instalar o driver mais novo da NVIDIA?\n\n" +
-            "• O arquivo vem do servidor oficial da NVIDIA e a assinatura é conferida.\n" +
-            "• Um ponto de restauração é criado antes.\n" +
-            "• A tela pode piscar durante a instalação. Salve o que estiver aberto.\n" +
-            "• Pode ser preciso reiniciar o PC no final.",
-            "Atualizar driver NVIDIA", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
-
-        ShowProgress("Atualizando o driver NVIDIA", NvidiaDriverUpdater.Steps);
-        var token = Cts!.Token;
-        IProgress<ProgressEvent> progress = new Progress<ProgressEvent>(Progress.Report);
-        try
-        {
-            var result = await NvidiaDriverUpdater.UpdateAsync(gpu, progress, token);
-            Progress.Finish(result.Ok ? (result.RebootRecommended ? "Driver instalado" : "Tudo certo") : "Não foi possível atualizar",
-                result.Ok, result.Message);
-        }
-        catch (OperationCanceledException)
-        {
-            Progress.Finish("Interrompido antes de instalar.", false);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or Win32Exception)
-        {
-            Progress.Finish("Não foi possível atualizar", false, ex.Message);
-        }
-    }
-
-    private async Task UpdateViaWindowsUpdateAsync(GpuDriverInfo gpu)
-    {
-        ShowProgress("Atualizando o driver de vídeo", "Procurar", "Ponto de restauração", "Instalar");
-        IProgress<ProgressEvent> progress = new Progress<ProgressEvent>(Progress.Report);
-        try
-        {
-            var outcome = await Task.Run<(bool Ok, bool Reboot, string Message)>(() =>
-            {
-                progress.Report(new ProgressEvent("Procurar", 5, "Procurando no Windows Update (pode levar alguns minutos)"));
-                var found = DriverService.FilterGpuDrivers(DriverService.SearchWindowsUpdateDrivers(), gpu.Vendor);
-                if (found.Count == 0) return (true, false, "O Windows Update não tem driver de vídeo mais novo. Se você quer a versão mais recente do fabricante, abra a página oficial.");
-
-                progress.Report(new ProgressEvent("Ponto de restauração", 35, "Criando ponto de restauração"));
-                RestorePointService.TryCreate("MB Extreme - driver de vídeo");
-
-                progress.Report(new ProgressEvent("Instalar", 50, "Baixando e instalando pelo Windows Update"));
-                var install = DriverService.InstallWindowsUpdateDrivers(found.Select(f => f.Id).ToList());
-                progress.Report(new ProgressEvent("Instalar", 100, "Concluído"));
-                return (install.Ok, install.RebootRequired, install.Message);
-            });
-            Progress.Finish(outcome.Ok ? (outcome.Reboot ? "Instalado. Reinicie o PC." : "Concluído") : "Não foi possível atualizar", outcome.Ok, outcome.Message);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException)
-        {
-            Progress.Finish("Não foi possível atualizar", false, ex.Message);
-        }
-    }
-
-    private IReadOnlyList<ProblemDevice> _problems = Array.Empty<ProblemDevice>();
-    private IReadOnlyList<PendingDriver>? _wuDrivers;
-    private DateTime _wuAt;
-
-    /// <summary>Procura os drivers no Windows Update uma vez só (guardado por alguns minutos, porque a busca é demorada).</summary>
-    private IReadOnlyList<PendingDriver> SearchWindowsUpdate(IProgress<ProgressEvent> progress)
-    {
-        if (_wuDrivers is not null && DateTime.Now - _wuAt < TimeSpan.FromMinutes(5)) return _wuDrivers;
-        progress.Report(new ProgressEvent("Procurar", 10, "Procurando os drivers no Windows Update (pode levar alguns minutos)"));
-        _wuDrivers = DriverService.SearchWindowsUpdateDrivers();
-        _wuAt = DateTime.Now;
-        return _wuDrivers;
-    }
-
-    private (bool Ok, bool Reboot, string Message) InstallMatched(IReadOnlyList<string> ids, string restoreName, IProgress<ProgressEvent> progress)
-    {
-        progress.Report(new ProgressEvent("Ponto de restauração", 40, "Criando ponto de restauração"));
-        RestorePointService.TryCreate(restoreName);
-        progress.Report(new ProgressEvent("Instalar", 55, $"Baixando e instalando {ids.Count} driver(s) pelo Windows Update"));
-        var r = DriverService.InstallWindowsUpdateDrivers(ids);
-        progress.Report(new ProgressEvent("Instalar", 100, "Concluído"));
-        return (r.Ok, r.RebootRequired, r.Message);
-    }
-
-    /// <summary>Procura e instala o driver de um aparelho específico pelo Windows Update (casando o ID de hardware).</summary>
-    private async Task FetchDeviceAsync(ProblemDevice device)
-    {
-        ShowProgress($"Driver de {device.Name}", "Procurar", "Ponto de restauração", "Instalar");
-        IProgress<ProgressEvent> progress = new Progress<ProgressEvent>(Progress.Report);
-        try
-        {
-            var outcome = await Task.Run<(bool Ok, bool Reboot, string Message)>(() =>
-            {
-                var matched = DriverService.DriversForDevice(device, SearchWindowsUpdate(progress));
-                if (matched.Count == 0)
-                    return (false, false, "O Windows Update não tem o driver deste aparelho agora. Clique em \"Copiar ID\" e procure no Catálogo do Windows Update ou no site do fabricante.");
-                return InstallMatched(matched.Select(m => m.Id).ToList(), "MB Extreme - driver " + device.Name, progress);
-            });
-            Progress.Finish(outcome.Ok ? (outcome.Reboot ? "Driver instalado. Reinicie o PC." : "Driver instalado.") : "Não foi possível instalar", outcome.Ok, outcome.Message);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException)
-        {
-            Progress.Finish("Não foi possível instalar", false, ex.Message);
-        }
-    }
-
-    /// <summary>Procura e instala, de uma vez, os drivers de todos os aparelhos sem driver ou com problema.</summary>
-    private async Task FetchAllMissingAsync()
-    {
-        if (_problems.Count == 0) { SetStatus("Nenhum aparelho com problema."); return; }
-        ShowProgress("Drivers que faltam", "Procurar", "Ponto de restauração", "Instalar");
-        IProgress<ProgressEvent> progress = new Progress<ProgressEvent>(Progress.Report);
-        try
-        {
-            var outcome = await Task.Run<(bool Ok, bool Reboot, string Message)>(() =>
-            {
-                var pending = SearchWindowsUpdate(progress);
-                var ids = _problems.SelectMany(d => DriverService.DriversForDevice(d, pending)).Select(m => m.Id).Distinct().ToList();
-                if (ids.Count == 0)
-                    return (false, false, "O Windows Update não tem driver para os aparelhos com problema agora. Use \"Copiar ID\" em cada um e procure no Catálogo do Windows Update ou no site do fabricante.");
-                return InstallMatched(ids, "MB Extreme - drivers que faltam", progress);
-            });
-            Progress.Finish(outcome.Ok ? (outcome.Reboot ? "Instalado. Reinicie o PC." : "Instalado.") : "Não foi possível instalar", outcome.Ok, outcome.Message);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException)
-        {
-            Progress.Finish("Não foi possível instalar", false, ex.Message);
-        }
-    }
-
-    private async Task SearchAsync()
-    {
-        ShowGpu();
-        SetStatus("Procurando no Windows Update (pode levar alguns minutos)...");
-        IReadOnlyList<PendingDriver> found;
-        try
-        {
-            found = await Task.Run(DriverService.SearchWindowsUpdateDrivers);
-        }
-        catch (Exception ex)
-        {
-            SetStatus("Não foi possível procurar: " + ex.Message, "BadBrush");
-            return;
-        }
-
-        SetStatus(found.Count == 0 ? "Nenhum driver pendente. Está em dia." : $"{found.Count} driver(s) disponível(is).", found.Count == 0 ? "OkBrush" : "MutedBrush");
-        _updatesStat.Value.Text = found.Count.ToString();
-        _updatesStat.Value.Foreground = Brush(found.Count > 0 ? "WarnBrush" : "OkBrush");
-        _updatesStat.Detail.Text = found.Count > 0 ? "marque e clique em Instalar selecionados" : "tudo em dia";
-        _wuHost.Children.Clear();
-        if (found.Count == 0) return;
-        _wuHost.Children.Add(Heading($"Atualizações disponíveis ({found.Count})"));
-        var table = new MBExtreme.UI.Controls.CompactTable(new[]
-        {
-            new MBExtreme.UI.Controls.TableColumn("Driver"), new MBExtreme.UI.Controls.TableColumn("Tipo", 150),
-            new MBExtreme.UI.Controls.TableColumn("Fabricante", 170), new MBExtreme.UI.Controls.TableColumn("Data", 100),
-        });
-        table.SetRows(found.Select(driver =>
-        {
-            var box = new CheckBox { IsChecked = true };
-            _boxes[driver] = box;
-            var kind = MBExtreme.Core.Drivers.DriverKinds.Of(driver.Title + " " + driver.Model);
-            return new MBExtreme.UI.Controls.TableRow(box, MBExtreme.UI.Controls.CompactTable.Glyph(kind.Glyph), new object[]
-            {
-                driver.Title, kind.Title, driver.Manufacturer, driver.Date,
-            }, ToolTip: string.Join(" · ", new[] { driver.Manufacturer, driver.Model, driver.HardwareId }.Where(x => !string.IsNullOrWhiteSpace(x))));
-        }).ToList());
-        _wuHost.Children.Add(table);
-        _view = 0;
-        ApplyView();
-    }
-
-    private async Task InstallAsync()
-    {
-        var selected = _boxes.Where(p => p.Value.IsChecked == true).Select(p => p.Key).ToList();
-        if (selected.Count == 0)
-        {
-            SetStatus("Procure e selecione ao menos um driver.");
-            return;
-        }
-
-        var answer = MessageBox.Show($"Instalar {selected.Count} driver(s)? A tela pode piscar durante a instalação.",
-            "Confirmar", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
-
-        ShowProgress("Instalando drivers", "Ponto de restauração", "Instalação");
-        IProgress<ProgressEvent> progress = new Progress<ProgressEvent>(Progress.Report);
-        try
-        {
-            var (ok, reboot, message) = await Task.Run(() =>
-            {
-                progress.Report(new ProgressEvent("Ponto de restauração", 5, "Criando ponto de restauração"));
-                RestorePointService.TryCreate("MB Extreme - drivers");
-                progress.Report(new ProgressEvent("Instalação", 30, "Baixando e instalando pelo Windows Update"));
-                var result = DriverService.InstallWindowsUpdateDrivers(selected.Select(s => s.Id).ToList());
-                progress.Report(new ProgressEvent("Instalação", 100, "Concluído"));
-                return result;
-            });
-            Progress.Finish(ok ? (reboot ? "Instalado. Reinicie o PC para concluir." : "Instalado.") : "Não foi possível instalar.", ok, message);
-        }
-        catch (Exception ex)
-        {
-            Progress.Finish("Não foi possível instalar.", false, ex.Message);
-        }
-    }
-
-    private async Task WingetAsync(string id)
-    {
-        ShowProgress("Instalando programa", "Instalação");
-        IProgress<ProgressEvent> progress = new Progress<ProgressEvent>(Progress.Report);
-        var (ok, message) = await Task.Run(() =>
-        {
-            progress.Report(new ProgressEvent("Instalação", 20, "Instalando pelo winget"));
-            return WingetService.Install(id);
-        });
-        Progress.Finish(ok ? "Instalado." : "Não foi possível instalar.", ok, message);
-    }
-
-    protected override void OnProgressClosed() => ShowGpu();
 }

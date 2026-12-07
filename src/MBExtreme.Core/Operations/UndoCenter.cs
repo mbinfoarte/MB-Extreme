@@ -57,6 +57,7 @@ public static class UndoCenter
         OperationKind.Repair => "Sem volta: os reparos do Windows (DISM, SFC, CHKDSK) não têm como ser desfeitos; use um ponto de restauração se precisar.",
         OperationKind.Program => "Sem volta pelo programa: desinstale ou reinstale pelo winget ou pelo Windows.",
         OperationKind.Setting => "Desfaça pela página onde foi feito.",
+        OperationKind.Driver => "Para voltar, use a Restauração do Sistema e escolha o ponto \"MB Extreme - antes dos drivers\" desta data.",
         _ => "Sem volta pelo programa.",
     };
 }

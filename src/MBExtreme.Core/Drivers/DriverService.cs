@@ -81,13 +81,7 @@ public static class DriverService
         }).ToList();
     }
 
-    public static string OfficialPage(GpuVendor vendor) => vendor switch
-    {
-        GpuVendor.Nvidia => "https://www.nvidia.com/Download/index.aspx?lang=pt-br",
-        GpuVendor.Amd => "https://www.amd.com/pt/support/download/drivers.html",
-        GpuVendor.Intel => "https://www.intel.com.br/content/www/br/pt/support/detect.html",
-        _ => "https://www.microsoft.com/pt-br/windows/",
-    };
+    public static string OfficialPage(GpuVendor vendor) => DriverScan.OfficialPage(vendor);
 
     /// <summary>Atualizações de driver oferecidas pelo Windows Update e ainda não instaladas.</summary>
     public static IReadOnlyList<PendingDriver> SearchWindowsUpdateDrivers()
@@ -158,20 +152,8 @@ public static class DriverService
     /// Normaliza um ID de hardware para comparar (maiúsculas, sem espaços e sem a parte de revisão &amp;REV_xx,
     /// que muda sem trocar o driver). Ex.: "PCI\\VEN_8086&amp;DEV_1234&amp;REV_05" vira "PCI\\VEN_8086&amp;DEV_1234".
     /// </summary>
-    public static string NormalizeHardwareId(string id)
-    {
-        string t = id.Trim().ToUpperInvariant();
-        int rev = t.IndexOf("&REV_", StringComparison.Ordinal);
-        if (rev >= 0) t = t[..rev];
-        return t;
-    }
+    public static string NormalizeHardwareId(string id) => DriverScan.NormalizeHardwareId(id);
 
     /// <summary>Drivers do Windows Update que servem para um aparelho, comparando o ID de hardware do aparelho com o do driver.</summary>
-    public static IReadOnlyList<PendingDriver> DriversForDevice(ProblemDevice device, IEnumerable<PendingDriver> pending)
-    {
-        var ids = device.HardwareIds.Select(NormalizeHardwareId).Where(x => x.Length > 0).ToHashSet();
-        if (ids.Count == 0) return Array.Empty<PendingDriver>();
-        return pending.Where(d => d.HardwareId.Length > 0 && ids.Contains(NormalizeHardwareId(d.HardwareId)))
-            .GroupBy(d => d.Id).Select(g => g.First()).ToList();
-    }
+    public static IReadOnlyList<PendingDriver> DriversForDevice(ProblemDevice device, IEnumerable<PendingDriver> pending) => DriverScan.DriversForDevice(device, pending);
 }

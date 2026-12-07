@@ -14,7 +14,9 @@ public static class NetCenterProbe
 {
     // ---------------------------------------------------------------- Wi-Fi (WLAN API, não depende do idioma do Windows)
 
-    public static WifiScan? ScanWifi()
+    /// <param name="fresh">Pede uma varredura nova ao rádio. A atualização automática usa <c>false</c>: só lê a lista que o Windows já tem,
+    /// porque uma varredura ativa pode dar pico de ping no Wi-Fi bem na hora de um jogo.</param>
+    public static WifiScan? ScanWifi(bool fresh = true)
     {
         if (WlanOpenHandle(2, IntPtr.Zero, out _, out IntPtr h) != 0) return null;
         var nets = new List<WifiBss>();
@@ -29,7 +31,7 @@ public static class NetCenterProbe
                 {
                     IntPtr item = ifList + 8 + i * 532;
                     var guid = Marshal.PtrToStructure<Guid>(item);
-                    WlanScan(h, ref guid, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);   // pede uma varredura nova (o resultado vem da última)
+                    if (fresh) WlanScan(h, ref guid, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);   // pede uma varredura nova (o resultado vem da última)
                     string? connected = null;
                     if (WlanQueryInterface(h, ref guid, 7 /* current_connection */, IntPtr.Zero, out _, out IntPtr conn, out _) == 0)
                     {

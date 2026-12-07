@@ -18,7 +18,6 @@ public sealed partial class NetCenterPage
     private string _routeHost = "www.google.com";
     private string _wifiBand = WifiRules.B24;
     private string _repairResult = "";
-    private Border? _dnsChange;
 
     private static TextBlock Head(string title) => new() { Text = title, FontSize = 19, FontWeight = FontWeights.Bold };
 
@@ -73,12 +72,12 @@ public sealed partial class NetCenterPage
 
     private UIElement DnsSection()
     {
-        var page = PageTop("DNS e resolução", "Tempo de resposta dos servidores, cache do PC e se nomes inexistentes estão sendo desviados. Só leitura.",
-            Btn(_dns is null ? "Testar DNS" : "Testar de novo", async () => await RunDnsAsync(), true),
-            Btn("Limpar cache DNS", async () => await RepairAsync(RepairKind.FlushDns)),
-            Btn("Trocar DNS", () => { _dnsChange?.BringIntoView(); return Task.CompletedTask; }));
-        _dnsChange = Panel("Trocar o DNS do PC", Embedded("dns"), "\uE774");
-        if (_dns is not { } d) { page.Children.Add(Panel("Ainda sem teste", Muted("Clique em \"Testar DNS\". Leva uns 10 segundos.", 12.5), "")); page.Children.Add(_dnsChange); return page; }
+        var page = PageTop("Trocar DNS", "Escolha o servidor que o PC vai usar. Dá para voltar ao padrão do Windows quando quiser.");
+        var changer = Embedded("dns");
+        if (_embedded.TryGetValue("dns", out var inner) && inner is DnsPage dp) dp.Compact();
+        page.Children.Add(changer);
+        if (_dns is not { } d) return page;
+        page.Children.Add(new TextBlock { Text = "Última medição automática", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 10) });
         double max = Math.Max(1, d.Resolvers.Where(r => r.Ok).Select(r => r.Ms ?? 0).DefaultIfEmpty(1).Max());
         var bars = new StackPanel();
         foreach (var r in d.Resolvers.OrderBy(r => r.Ok ? r.Ms ?? 9999 : 99999))
@@ -108,18 +107,8 @@ public sealed partial class NetCenterPage
         var fs = new StackPanel();
         foreach (var x in d.Findings) fs.Children.Add(FindingRow(x));
         page.Children.Add(Panel("Resultado", fs, ""));
-        page.Children.Add(_dnsChange);
         return page;
     }
-
-    private async Task RunDnsAsync() => await Busy("Testando DNS...", async ct =>
-    {
-        var probe = new SystemNetProbe();
-        var nic = NetDiagRunner.PickPrimary(probe.Interfaces())?.Dns ?? (IReadOnlyList<string>)Array.Empty<string>();
-        int? cache = await Task.Run(NetCenterProbe.DnsCacheEntries, ct);
-        _dns = await Task.Run(() => DnsSuite.RunAsync(probe, nic, cache, ct), ct);
-        if (_dns.Fastest is { Ms: { } fms } f) _events.Add(DateTimeOffset.Now, $"DNS mais rápido: {ConnectionMapRules.TargetName(f.Resolver)} {fms:0} ms");
-    });
 
     // ================================================================= Rede local e conflitos
 
@@ -164,16 +153,10 @@ public sealed partial class NetCenterPage
 
     // ================================================================= Rotas
 
-    private UIElement RouteSection()
+    /// <summary>Desenho do caminho, tabela de saltos, resultado e gráficos de uma rota já medida.</summary>
+    private UIElement RouteResult(RouteDiagnosis r)
     {
-        var hostBox = new TextBox { Text = _routeHost, Width = 280, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
-        hostBox.TextChanged += (_, _) => _routeHost = hostBox.Text.Trim();
-        var page = PageTop("Rastreio de rotas", "O caminho até o destino, salto a salto: onde aumenta a latência e onde há perda.");
-        page.Children.Add(Panel("Destino (site, IP ou servidor)", Wrap(hostBox, Btn("Executar rastreio", async () => await RunRouteAsync(), true),
-            Btn("Google", () => { _routeHost = "www.google.com"; Show("route"); return Task.CompletedTask; }),
-            Btn("Cloudflare", () => { _routeHost = "1.1.1.1"; Show("route"); return Task.CompletedTask; })), ""));
-        if (_route is not { } r) { page.Children.Add(Muted("Escolha o destino e clique em \"Executar rastreio\". Leva de 20 a 60 segundos.", 12.5)); return page; }
-
+        var page = new StackPanel();
         var labels = RouteLabels.Label(r.Hops.Select(h => string.IsNullOrEmpty(h.Address) || h.Address == "*" ? null : h.Address).ToList());
         // caminho desenhado
         var path = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -358,7 +341,9 @@ public sealed partial class NetCenterPage
 
     private async Task LoadWifiAsync()
     {
-        _wifi = await Task.Run(NetCenterProbe.ScanWifi);
+        _wifi = await Task.Run(() => NetCenterProbe.ScanWifi());
+        _wifiAt = DateTime.Now;
+        if (_wifi is not null) _noWifi = false;
         _wifiA = _wifi is null ? null : WifiRules.Analyze(_wifi);
         if (_wifi is null) SetStatus("Não foi possível ler o Wi-Fi (o PC não tem placa Wi-Fi ou o serviço de Wi-Fi está desligado).", "WarnBrush");
     }

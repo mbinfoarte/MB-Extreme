@@ -19,20 +19,17 @@ public sealed partial class NetCenterPage : ToolPageBase
     private static readonly Color Yellow = Color.FromRgb(0xFF, 0xC4, 0x00), Green = Color.FromRgb(0x3D, 0xDC, 0x97),
         Orange = Color.FromRgb(0xFF, 0xB0, 0x2E), Red = Color.FromRgb(0xFF, 0x5D, 0x5D), Blue = Color.FromRgb(0x4F, 0xC3, 0xFF);
 
-    private static readonly (string Key, string Title, string Glyph)[] Sections =
+    /// <summary>Menu lateral: Visão geral primeiro, o resto em ordem alfabética e Relatórios no fim (regra em <see cref="NetCenterMenu"/>).</summary>
+    private static readonly (string Key, string Title, string Glyph)[] Sections = NetCenterMenu.Sections.Select(s => (s.Key, s.Title, s.Key switch
     {
-        // Visão geral primeiro; o resto em ordem alfabética. Tudo de rede do programa fica aqui dentro.
-        ("overview", "Visão geral", ""),
-        ("netanalyzer", "Analisador (ping e MTR)", "\uE9D9"),
-        ("dns", "DNS", ""),
-        ("net-tweaks", "Otimizações de rede", "\uE713"),
-        ("games", "Ping dos jogos", "\uE7FC"),
-        ("lan", "Rede local e conflitos", ""),
-        ("reports", "Relatórios e histórico", ""),
-        ("repair", "Reparação", ""),
-        ("route", "Rotas (traceroute)", ""),
-        ("speedtest", "Teste de internet", "\uEC4A"),
-        ("wifi", "Wi-Fi", ""),
+        "overview" => "\uE80F", "net-tweaks" => "\uE713", "games" => "\uE7FC", "pingroute" => "\uE9D9",
+        "lan" => "\uE839", "repair" => "\uE90F", "reports" => "\uE9F9", _ => "\uE774",
+    })).ToArray();
+
+    private static string TitleOf(string key) => key switch
+    {
+        "dns" => "Trocar DNS", "speedtest" => "Teste de internet", "wifi" => "Wi-Fi",
+        _ => Sections.FirstOrDefault(x => x.Key == key).Title ?? "Central de Rede",
     };
 
     private readonly StackPanel _nav = new() { Width = 210, Margin = new Thickness(0, 0, 14, 0) };
@@ -52,11 +49,6 @@ public sealed partial class NetCenterPage : ToolPageBase
         // topo como na prévia: logo MB, "Central de Rede" com "Rede" em amarelo, linha AO VIVO e os quatro botões
         var head = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         var brand = new StackPanel { Orientation = Orientation.Horizontal };
-        brand.Children.Add(new Border
-        {
-            Width = 44, Height = 44, CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Yellow), Margin = new Thickness(0, 0, 12, 0),
-            Child = new TextBlock { Text = "MB", FontSize = 17, FontWeight = FontWeights.Black, Foreground = Brushes.Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-        });
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var t1 = new TextBlock { FontSize = 25, FontWeight = FontWeights.Bold };
         t1.Inlines.Add(new System.Windows.Documents.Run("Central de "));
@@ -73,7 +65,6 @@ public sealed partial class NetCenterPage : ToolPageBase
         _monitorBtn = Btn("Monitorar 1 hora", () => { ToggleMonitor(); return Task.CompletedTask; });
         actions.Children.Add(_monitorBtn);
         actions.Children.Add(Btn("Corrigir com segurança", () => { Show("repair"); return Task.CompletedTask; }));
-        actions.Children.Add(Btn("Relatório", () => { Show("reports"); return Task.CompletedTask; }));
         _last.Margin = new Thickness(4, 0, 0, 0);
         actions.Children.Add(_last);
         head.Children.Add(actions);
@@ -94,7 +85,7 @@ public sealed partial class NetCenterPage : ToolPageBase
             Show(_section);
             StartLive();
         };
-        Unloaded += (_, _) => { _cts?.Cancel(); if (!Monitoring) StopLive(); };
+        Unloaded += (_, _) => { _cts?.Cancel(); StopPing(); _speedCts?.Cancel(); if (!Monitoring) StopLive(); };
     }
 
     // ---------------------------------------------------------------- navegação
@@ -104,7 +95,7 @@ public sealed partial class NetCenterPage : ToolPageBase
         _nav.Children.Clear();
         foreach (var (key, text, glyph) in Sections)
         {
-            bool on = key == _section;
+            bool on = key == NetCenterMenu.MenuKeyOf(_section);
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Width = 24, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = on ? Brushes.Black : new SolidColorBrush(Yellow) });
@@ -140,7 +131,7 @@ public sealed partial class NetCenterPage : ToolPageBase
     /// <summary>Abre uma seção (usado quando outra tela pede uma ferramenta de rede: DNS, Teste de internet, Wi-Fi...).</summary>
     internal void Open(string key)
     {
-        if (Sections.Any(x => x.Key == key)) Show(key);
+        Show(NetCenterMenu.SectionOf(key));
     }
 
     /// <summary>Ferramentas que já existiam no programa e agora abrem aqui dentro (criadas uma vez só).</summary>
@@ -172,18 +163,32 @@ public sealed partial class NetCenterPage : ToolPageBase
             page.Children.Add(new TextBlock { Text = _busyText, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Yellow), Margin = new Thickness(0, 0, 0, 4) });
             page.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0, 0, 0, 12), Foreground = new SolidColorBrush(Yellow), Background = Brush("Surface2Brush"), BorderThickness = new Thickness(0) });
         }
-        page.Children.Add(NetCenterAccess.SectionPlan(key) is { } need && !Has(need) ? LockedSection(Sections.First(x => x.Key == key).Title, need) : key switch
+        page.Children.Add(NetCenterAccess.SectionPlan(key) is { } need && !Has(need) ? LockedSection(TitleOf(key), need) : key switch
         {
-            "dns" => DnsSection(),
-            "games" or "net-tweaks" or "netanalyzer" or "speedtest" => Embedded(key),
+            "dns" => SubView(DnsSection()),
+            "games" or "net-tweaks" => Embedded(key),
             "lan" => LanSection(),
+            "pingroute" => PingRouteSection(),
             "reports" => ReportsSection(),
             "repair" => RepairSection(),
-            "route" => RouteSection(),
-            "wifi" => WifiSection(),
+            "speedtest" => SubView(Embedded(key)),
+            "wifi" => SubView(WifiSection()),
             _ => LiveSection(),
         });
         _content.Content = page;
+    }
+
+    /// <summary>Tela aberta de dentro da Visão geral: um "Voltar" pequeno em cima.</summary>
+    private UIElement SubView(UIElement body)
+    {
+        var back = new Button { Style = (Style)FindResource("GhostButton"), Padding = new Thickness(10, 4, 12, 4), Margin = new Thickness(0, 0, 0, 10), HorizontalAlignment = HorizontalAlignment.Left,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Children =
+            {
+                new TextBlock { Text = "\uE72B", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = "Visão geral", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center },
+            } } };
+        back.Click += (_, _) => Show("overview");
+        return new StackPanel { Children = { back, body } };
     }
 
     // ---------------------------------------------------------------- planos

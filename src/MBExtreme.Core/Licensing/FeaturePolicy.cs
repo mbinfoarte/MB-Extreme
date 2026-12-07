@@ -104,7 +104,7 @@ public static class NetCenterAccess
     {
         "dns" or "net-tweaks" or "repair" or "wifi" => FeaturePolicy.Essencial,
         "games" => FeaturePolicy.Gamer,
-        "lan" or "netanalyzer" or "reports" or "route" => FeaturePolicy.Tecnico,
+        "lan" or "netanalyzer" or "pingroute" or "reports" or "route" => FeaturePolicy.Tecnico,
         _ => null,
     };
 

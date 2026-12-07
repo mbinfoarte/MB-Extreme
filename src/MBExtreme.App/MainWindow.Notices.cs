@@ -46,6 +46,21 @@ public partial class MainWindow
         _bellBadgeBox.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>Linha com o nome à esquerda e o interruptor (liga/desliga) à direita.</summary>
+    private DockPanel SwitchRow(string text, bool on, Action<bool> changed)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3), LastChildFill = true };
+        var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = on, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(sw, text);
+        sw.Click += (_, _) => changed(sw.IsChecked == true);
+        DockPanel.SetDock(sw, Dock.Right);
+        row.Children.Add(sw);
+        var label = new TextBlock { Text = text, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("TextBrush"), Cursor = System.Windows.Input.Cursors.Hand };
+        label.MouseLeftButtonUp += (_, _) => { sw.IsChecked = sw.IsChecked != true; changed(sw.IsChecked == true); };
+        row.Children.Add(label);
+        return row;
+    }
+
     private void ShowNotices(FrameworkElement anchor)
     {
         if (_bellPopup is { IsOpen: true }) { _bellPopup.IsOpen = false; return; }
@@ -76,23 +91,19 @@ public partial class MainWindow
 
         // preferências: quais tipos receber e se aparecem também no canto da tela
         panel.Children.Add(new TextBlock { Text = "RECEBER", FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 8, 0, 4) });
-        var prefs = new UniformGrid { Columns = 2 };
-        foreach (NoticeKind kind in Enum.GetValues(typeof(NoticeKind)))
+        // um interruptor por linha (antes eram caixinhas apertadas em duas colunas), em ordem alfabética
+        foreach (NoticeKind kind in Enum.GetValues(typeof(NoticeKind)).Cast<NoticeKind>().OrderBy(k => NoticeCenter.Label(k), StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true)))
         {
             var k = kind;
-            var box = new CheckBox { Content = NoticeCenter.Label(kind), FontSize = 11.5, Foreground = (Brush)FindResource("TextBrush"), Margin = new Thickness(0, 2, 6, 2), IsChecked = !AppServices.Settings.NoticesOff.Contains(kind.ToString()) };
-            box.Click += (_, _) =>
+            panel.Children.Add(SwitchRow(NoticeCenter.Label(kind), !AppServices.Settings.NoticesOff.Contains(kind.ToString()), on =>
             {
                 AppServices.Settings.NoticesOff.Remove(k.ToString());
-                if (box.IsChecked != true) AppServices.Settings.NoticesOff.Add(k.ToString());
+                if (!on) AppServices.Settings.NoticesOff.Add(k.ToString());
                 AppServices.Settings.Save();
-            };
-            prefs.Children.Add(box);
+            }));
         }
-        panel.Children.Add(prefs);
-        var toast = new CheckBox { Content = "Mostrar também no canto da tela (aviso do Windows)", FontSize = 11.5, Foreground = (Brush)FindResource("TextBrush"), Margin = new Thickness(0, 6, 0, 0), IsChecked = AppServices.Settings.NoticesToast };
-        toast.Click += (_, _) => { AppServices.Settings.NoticesToast = toast.IsChecked == true; AppServices.Settings.Save(); };
-        panel.Children.Add(toast);
+        panel.Children.Add(new Border { Height = 1, Background = (Brush)FindResource("BorderBrush"), Margin = new Thickness(0, 6, 0, 6) });
+        panel.Children.Add(SwitchRow("Mostrar também no canto da tela", AppServices.Settings.NoticesToast, on => { AppServices.Settings.NoticesToast = on; AppServices.Settings.Save(); }));
 
         _bellPopup = new Popup
         {

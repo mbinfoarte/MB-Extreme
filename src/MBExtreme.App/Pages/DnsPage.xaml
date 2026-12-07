@@ -4,9 +4,9 @@
              xmlns:ctl="clr-namespace:MBExtreme.UI.Controls">
     <Grid>
         <ScrollViewer x:Name="MainView" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="40,32">
-                <TextBlock Text="DNS" FontSize="28" FontWeight="SemiBold" />
-                <TextBlock Text="Teste vários servidores DNS e escolha o mais rápido para a sua conexão."
+            <StackPanel x:Name="Root" Margin="40,32">
+                <TextBlock x:Name="TitleText" Text="DNS" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock x:Name="SubText" Text="Teste vários servidores DNS e escolha o mais rápido para a sua conexão."
                            Margin="0,4,0,20" Foreground="{StaticResource MutedBrush}" />
 
                 <Border Style="{StaticResource Card}">

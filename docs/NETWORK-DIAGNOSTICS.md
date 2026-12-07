@@ -69,6 +69,11 @@ Otimizações de rede) abrem dentro dela (`NavigationMap.NetCenterSections`). O 
 | Monitorar 1 hora (resumo com mediana, perda e picos) | **Implementado**; salvar o monitoramento no histórico **Proposto** |
 | Tráfego: total baixado/enviado da placa e conexões abertas por programa | **Implementado** (`TrafficRules`); bytes por programa **Proposto** (precisa do monitor de rede do Windows com administrador) |
 | RF-16 relatório JSON (esquema 1) e HTML com dados escondidos | **Implementado**; PDF **Proposto** |
+| Menu enxuto (7 itens): Visão geral, ordem alfabética no meio, Relatórios no fim; Analisador + Rotas em "Ping e rotas" | **Implementado** (`NetCenterMenu`) |
+| Cartão DNS na Visão geral: DNS em uso e os 2 mais rápidos, medidos sozinhos a cada 3 min (só leitura; trocar é só no clique) | **Implementado** (`DnsLive`) |
+| Cartão Internet na Visão geral: teste de velocidade **só no clique** (gasta banda) | **Implementado** |
+| Cartão Wi-Fi na Visão geral: atualiza a cada 2 min lendo a lista do Windows, sem forçar varredura (evita pico de ping no jogo) | **Implementado** (`ScanWifi(fresh: false)`) |
+| Trocar DNS guardando o valor antigo na Central Desfazer | **Proposto** (hoje volta pelo "Restaurar padrão do Windows") |
 | RF-03, RF-09, RF-10, RF-11 (captura, SNMP) | **Proposto**; captura **dependente de licença/hardware** |
 
 ## Como testar

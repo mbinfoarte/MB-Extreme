@@ -267,7 +267,7 @@ internal static class NavigationMap
     /// </summary>
     public static IReadOnlyDictionary<string, string> NetCenterSections { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["dns"] = "dns", ["net-tweaks"] = "net-tweaks", ["netanalyzer"] = "netanalyzer", ["speedtest"] = "speedtest", ["wifi"] = "wifi",
+        ["dns"] = "dns", ["net-tweaks"] = "net-tweaks", ["netanalyzer"] = "pingroute", ["speedtest"] = "overview", ["wifi"] = "overview",
     };
 
     /// <summary>Título e ícone do módulo de uma tela de abas: o item do menu lateral ou, se for aba de outra tela, o nome dessa aba.</summary>

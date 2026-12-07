@@ -23,6 +23,15 @@ public partial class DnsPage : UserControl
         Loaded += (_, _) => RefreshCurrent();
     }
 
+    /// <summary>Dentro da Central de Rede: sem o título grande (a Central já mostra o dela) e sem a margem da tela cheia.</summary>
+    public void Compact()
+    {
+        TitleText.Visibility = Visibility.Collapsed;
+        SubText.Visibility = Visibility.Collapsed;
+        Root.Margin = new Thickness(0);
+        MainView.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+    }
+
     private void RefreshCurrent() => CurrentText.Text = DnsApplier.DescribeCurrent();
 
     private async void TestButton_Click(object sender, RoutedEventArgs e)

@@ -85,6 +85,7 @@ public sealed partial class NetCenterPage
         try { _rate = _traffic.Sample(); } catch (Exception ex) when (ex is InvalidOperationException or System.Net.NetworkInformation.NetworkInformationException) { _rate = null; }
         if (_ticks % 5 == 1) _byProgram = await Task.Run(ReadConnections);
 
+        if (IsLoaded && _section == "overview" && _busyText.Length == 0) AutoChecks();
         if (_monitorUntil is { } until && DateTime.Now >= until) FinishMonitor();
         UpdateLiveLine();
         if (IsLoaded && _section == "overview" && _busyText.Length == 0) RefreshLive();
@@ -185,15 +186,20 @@ public sealed partial class NetCenterPage
         grid.Children.Add(left);
         grid.Children.Add(right);
 
+        // esquerda: a conexão agora; direita: Internet, DNS e o que está acontecendo
         var alerts = Alerts();
         left.Children.Add(Card("Saúde da conexão", _healthHost, "AGORA"));
-        right.Children.Add(Card("Alertas", AlertsView(alerts), alerts.Count.ToString()));
         left.Children.Add(Card("Este PC", ThisPc()));
-        right.Children.Add(Card("Eventos", _eventsHost));
         left.Children.Add(Card("Ping contínuo", _pingHost, LiveTarget));
-        right.Children.Add(Card("DNS mais rápido", DnsBars()));
-        left.Children.Add(Card("Wi-Fi · canais 2,4 GHz", WifiMini()));
+        left.Children.Add(Card("Wi-Fi", _wifiHost, _wifi?.Current is { } cw ? "CANAL " + WifiRules.Channel(cw.FrequencyMhz) : null));
+        right.Children.Add(Card("Internet", _speedHost, "SÓ NO CLIQUE"));
+        right.Children.Add(Card("DNS", _dnsHost, "A CADA 3 MIN"));
+        right.Children.Add(Card("Alertas", AlertsView(alerts), alerts.Count.ToString()));
+        right.Children.Add(Card("Eventos", _eventsHost));
         right.Children.Add(Card("Tráfego e conexões", _trafficHost));
+        _dnsHost.Content = DnsCard();
+        _speedHost.Content = SpeedCard();
+        _wifiHost.Content = WifiCard();
         page.Children.Add(grid);
 
         if (_diag is { } r)
@@ -222,10 +228,8 @@ public sealed partial class NetCenterPage
         }
 
         page.Children.Add(Card("Ações rápidas", Wrap(
-            Btn("Teste de internet", () => { Show("speedtest"); return Task.CompletedTask; }),
-            Btn("Traçar rota", () => { Show("route"); return Task.CompletedTask; }),
+            Btn("Traçar rota", () => { _prMode = 2; Show("pingroute"); return Task.CompletedTask; }),
             Btn("Ver aparelhos da rede", () => { Show("lan"); return Task.CompletedTask; }),
-            Btn("Limpar cache DNS", async () => { if (Has(NetCenterAccess.RepairPlan(RepairKind.FlushDns))) await RepairAsync(RepairKind.FlushDns); else Show("repair"); }),
             Btn("Reparar rede", () => { Show("repair"); return Task.CompletedTask; }))));
 
         _ring = null;
@@ -636,32 +640,6 @@ public sealed partial class NetCenterPage
     }
 
     // ---------------------------------------------------------------- DNS, Wi-Fi e tráfego
-
-    private UIElement DnsBars()
-    {
-        var list = new List<(string Name, double? Ms)>();
-        if (_dns is { } d)
-        {
-            foreach (var r in d.Resolvers) list.Add((ConnectionMapRules.TargetName(r.Resolver), r.Ok ? r.Ms : null));
-            if (d.Cached is { Ok: true } cc) list.Add(("Cache do PC", cc.Ms));
-        }
-        else if (_diag is { } r)
-        {
-            foreach (var x in r.Evidence.DnsSystem.Concat(r.Evidence.DnsAlternate)) list.Add((ConnectionMapRules.TargetName(x.Resolver), x.Ok ? x.Ms : null));
-        }
-        list = list.GroupBy(x => x.Name).Select(g => (g.Key, g.Where(x => x.Ms.HasValue).Select(x => x.Ms).DefaultIfEmpty(null).Min())).ToList();
-        if (list.Count == 0) return new StackPanel { Children = { Muted("Faça o diagnóstico ou o teste de DNS para comparar os servidores.", 12.5), Wrap(Btn("Testar DNS", () => { Show("dns"); return Task.CompletedTask; })) } };
-        var ok = list.Where(x => x.Ms.HasValue && x.Name != "Cache do PC").Select(x => x.Ms!.Value).ToList();
-        double max = Math.Max(1, list.Where(x => x.Ms.HasValue).Select(x => x.Ms!.Value).DefaultIfEmpty(1).Max());
-        double best = ok.DefaultIfEmpty(0).Min(), worst = ok.DefaultIfEmpty(0).Max();
-        var st = new StackPanel();
-        foreach (var (name, ms) in list.OrderBy(x => x.Name == "Cache do PC").ThenBy(x => x.Ms ?? 99999).Take(6))
-        {
-            Color col = ms is null ? Red : name == "Cache do PC" ? Green : ms == best ? Green : ok.Count > 2 && ms == worst ? Red : Yellow;
-            st.Children.Add(Bar(name, ms is null ? "falhou" : $"{ms:0} ms", ms is null ? 1 : ms.Value / max, col));
-        }
-        return st;
-    }
 
     private Grid Bar(string name, string value, double fraction, Color col)
     {

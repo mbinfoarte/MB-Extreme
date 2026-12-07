@@ -118,13 +118,12 @@ internal static class ScreenTour
         window.UpdateLayout();
         if (window.Content is not FrameworkElement content || content.ActualWidth < 1) return;
         var bitmap = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
+        // fundo primeiro e a tela por cima no tamanho real (um VisualBrush esticava as telas estreitas até a largura toda)
+        var background = new DrawingVisual();
+        using (var dc = background.RenderOpen())
             dc.DrawRectangle(window.Background, null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
-            dc.DrawRectangle(new VisualBrush(content), null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
-        }
-        bitmap.Render(visual);
+        bitmap.Render(background);
+        bitmap.Render(content);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(path);

@@ -88,25 +88,20 @@ internal sealed class NetMapControl : FrameworkElement
     {
         if (_animating || !Motion.Enabled) return;
         _animating = true;
-        CompositionTarget.Rendering += OnFrame;
+        AnimClock.Add(OnFrame);
     }
 
     private void StopAnimation()
     {
         if (!_animating) return;
         _animating = false;
-        CompositionTarget.Rendering -= OnFrame;
+        AnimClock.Remove(OnFrame);
     }
 
-    private DateTime _lastFrame;
-
-    private void OnFrame(object? sender, EventArgs e)
+    // 30 quadros por segundo (relógio das animações) bastam para as bolinhas e gastam pouco
+    private void OnFrame()
     {
-        // 30 quadros por segundo bastam para as bolinhas e gastam pouco
-        var now = DateTime.UtcNow;
-        if ((now - _lastFrame).TotalMilliseconds < 33) return;
-        _lastFrame = now;
-        InvalidateVisual();
+        if (AnimClock.Shown(this)) InvalidateVisual();
     }
 
     private Point P(double lat, double lon) { var (x, y) = NetMap.Project(lat, lon, _bounds, ActualWidth, ActualHeight); return new Point(x, y); }

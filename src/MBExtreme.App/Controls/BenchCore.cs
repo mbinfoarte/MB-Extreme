@@ -34,12 +34,15 @@ internal sealed class BenchCore : FrameworkElement
         bool animate = on && AppServices.Settings.Animations && SystemParameters.ClientAreaAnimation;
         if (animate == _hooked) return;
         _hooked = animate;
-        if (animate) CompositionTarget.Rendering += Tick;
-        else CompositionTarget.Rendering -= Tick;
+        if (animate) AnimClock.Add(Tick);
+        else AnimClock.Remove(Tick);
         InvalidateVisual();
     }
 
-    private void Tick(object? sender, EventArgs e) => InvalidateVisual();
+    private void Tick()
+    {
+        if (AnimClock.Shown(this)) InvalidateVisual();
+    }
 
     protected override void OnRender(DrawingContext dc)
     {

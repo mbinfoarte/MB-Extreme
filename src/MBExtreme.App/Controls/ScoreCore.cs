@@ -14,7 +14,8 @@ internal sealed class ScoreCore : FrameworkElement
     private static readonly Color Orange = Color.FromRgb(0xFF, 0x7A, 0x00);
     private readonly DateTime _start = DateTime.Now;
     private DateTime _last = DateTime.Now;
-    private bool _hooked;
+    private bool _hooked, _shown;
+    private double _t;
     private double _value, _target;
     private bool _running;
     private Color _accent = Yellow;
@@ -24,46 +25,57 @@ internal sealed class ScoreCore : FrameworkElement
         Width = size;
         Height = size;
         IsHitTestVisible = false;
-        Loaded += (_, _) => Hook(true);
-        Unloaded += (_, _) => Hook(false);
-        IsVisibleChanged += (_, _) => Hook(IsVisible);
+        Loaded += (_, _) => { _shown = IsVisible; Sync(); };
+        Unloaded += (_, _) => { _shown = false; Sync(); };
+        IsVisibleChanged += (_, _) => { _shown = IsVisible; Sync(); };
     }
 
     /// <summary>Trabalhando: gira mais rápido e o brilho fica mais forte.</summary>
-    public bool Running { get => _running; set { _running = value; InvalidateVisual(); } }
+    public bool Running { get => _running; set { _running = value; Sync(); InvalidateVisual(); } }
 
     /// <summary>Cor do arco da nota (amarelo bom, laranja médio, vermelho ruim). O resto fica sempre amarelo e laranja.</summary>
     public Color Accent { get => _accent; set { _accent = value; InvalidateVisual(); } }
 
     /// <summary>Vai até o valor (0 a 100) com animação.</summary>
-    public void AnimateTo(double value) { _target = Math.Clamp(value, 0, 100); if (!_hooked) _value = _target; InvalidateVisual(); }
+    public void AnimateTo(double value)
+    {
+        _target = Math.Clamp(value, 0, 100);
+        Sync();
+        if (!_hooked) _value = _target;
+        InvalidateVisual();
+    }
 
     /// <summary>Pula direto para o valor.</summary>
     public void Jump(double value) { _value = _target = Math.Clamp(value, 0, 100); InvalidateVisual(); }
 
-    private void Hook(bool on)
+    /// <summary>Só se mexe trabalhando ou enchendo até a nota; parado, não gasta nada (fica na última posição).</summary>
+    private void Sync()
     {
-        bool animate = on && AppServices.Settings.Animations && SystemParameters.ClientAreaAnimation;
+        bool animate = _shown && AppServices.Settings.Animations && SystemParameters.ClientAreaAnimation
+                       && (_running || Math.Abs(_target - _value) > 0.05);
         if (animate == _hooked) return;
         _hooked = animate;
-        if (animate) { _last = DateTime.Now; CompositionTarget.Rendering += Tick; }
-        else { CompositionTarget.Rendering -= Tick; _value = _target; }
+        if (animate) { _last = DateTime.Now; AnimClock.Add(Tick); }
+        else { AnimClock.Remove(Tick); _value = _target; }
         InvalidateVisual();
     }
 
-    private void Tick(object? sender, EventArgs e)
+    private void Tick()
     {
+        if (!AnimClock.Shown(this)) return;
         var now = DateTime.Now;
+        _t = (now - _start).TotalSeconds;
         double dt = Math.Min(0.1, (now - _last).TotalSeconds);
         _last = now;
         if (Math.Abs(_target - _value) > 0.05) _value += (_target - _value) * Math.Min(1, dt * 3.2);   // enche suave, rápido no começo
         else _value = _target;
         InvalidateVisual();
+        if (!_running && _value == _target) Sync();   // chegou na nota: para
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        double t = _hooked ? (DateTime.Now - _start).TotalSeconds : 0;
+        double t = _t;
         double speed = _running ? 1.0 : 0.3;
         double size = Math.Min(ActualWidth, ActualHeight);
         if (size <= 0) return;

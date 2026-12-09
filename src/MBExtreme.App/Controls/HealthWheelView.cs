@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using MBExtreme.Core.Diagnostics;
 
 namespace MBExtreme.UI.Controls;
@@ -87,7 +88,7 @@ internal sealed class HealthWheelView : Grid
             if (_active == value) return;
             _active = value;
             _activeSince = DateTime.Now;
-            _static.InvalidateVisual();
+            _static.Refresh();
             _anim.InvalidateVisual();
         }
     }
@@ -96,7 +97,7 @@ internal sealed class HealthWheelView : Grid
     public int Selected
     {
         get => _selected;
-        set { if (_selected == value) return; _selected = value; _static.InvalidateVisual(); }
+        set { if (_selected == value) return; _selected = value; _static.Refresh(); }
     }
 
     private void Rebuild()
@@ -115,7 +116,7 @@ internal sealed class HealthWheelView : Grid
             _strands[i] = list;
         }
         BuildHits();
-        _static.InvalidateVisual();
+        _static.Refresh();
         _anim.InvalidateVisual();
     }
 
@@ -239,11 +240,37 @@ internal sealed class HealthWheelView : Grid
     /// <summary>Parte parada: onda de pontos, fios, setas, círculos, ícones e nomes. Só redesenha quando algo muda.</summary>
     private sealed class StaticLayer(HealthWheelView owner) : FrameworkElement
     {
+        // desenhada uma vez numa imagem (na resolução da tela): a cada quadro das faíscas, o Windows só copia a imagem
+        private RenderTargetBitmap? _cache;
+
+        public void Refresh()
+        {
+            _cache = null;
+            InvalidateVisual();
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
-            var o = owner;
             double w = ActualWidth, h = ActualHeight;
-            if (w < 1 || o._strands.Length != o._nodes.Count) return;
+            if (w < 1 || h < 1) return;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            if (_cache is null || Math.Abs(_cache.Width - w) > 0.5 || Math.Abs(_cache.Height - h) > 0.5)
+            {
+                var visual = new DrawingVisual();
+                using (var c = visual.RenderOpen()) Draw(c, w, h);
+                var bmp = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling(w * dpi.DpiScaleX)), Math.Max(1, (int)Math.Ceiling(h * dpi.DpiScaleY)),
+                    dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+                bmp.Render(visual);
+                bmp.Freeze();
+                _cache = bmp;
+            }
+            dc.DrawImage(_cache, new Rect(0, 0, w, h));
+        }
+
+        private void Draw(DrawingContext dc, double w, double h)
+        {
+            var o = owner;
+            if (o._strands.Length != o._nodes.Count) return;
 
             // onda de pontos no rodapé
             for (int r = 0; r < 7; r++)
@@ -324,12 +351,15 @@ internal sealed class HealthWheelView : Grid
             bool animate = on && Motion.Enabled;
             if (animate == _hooked) return;
             _hooked = animate;
-            if (animate) CompositionTarget.Rendering += Tick;
-            else CompositionTarget.Rendering -= Tick;
+            if (animate) AnimClock.Add(Tick);
+            else AnimClock.Remove(Tick);
             InvalidateVisual();
         }
 
-        private void Tick(object? sender, EventArgs e) => InvalidateVisual();
+        private void Tick()
+        {
+            if (AnimClock.Shown(this)) InvalidateVisual();
+        }
 
         protected override void OnRender(DrawingContext dc)
         {

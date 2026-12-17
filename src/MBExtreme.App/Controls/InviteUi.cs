@@ -168,7 +168,7 @@ internal sealed class RatingCard : Border
         DockPanel.SetDock(go, Dock.Right);
         g.Children.Add(go);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = "Indique um amigo e ganhe +7 dias grátis", FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        text.Children.Add(new TextBlock { Text = InviteText.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = "Seu amigo testa por 7 dias (em vez de 3). Se ele assinar, você ganha mais 7 dias. Sem limite.", FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = InviteApi.Res("MutedBrush") });
         g.Children.Add(text);
         invite.Child = g;
@@ -224,6 +224,14 @@ internal sealed class RatingCard : Border
     }
 }
 
+/// <summary>Título do "Indique um amigo": no Natal, +3 meses para quem tem o anual; no resto do ano, +7 dias.</summary>
+internal static class InviteText
+{
+    public static string Title => MBExtreme.Core.Notices.BlackFriday.Active(DateTimeOffset.Now) is { ReferralMonths: > 0 } p
+        ? $"Natal: indique um amigo e ganhe +{p.ReferralMonths} meses no plano anual"
+        : "Indique um amigo e ganhe +7 dias grátis";
+}
+
 /// <summary>"Indique um amigo" na tela Conta e licença: link, código, mensagem pronta, WhatsApp, números e a lista; e o campo "tenho um código".</summary>
 internal sealed class InviteCard : Border
 {
@@ -243,7 +251,7 @@ internal sealed class InviteCard : Border
         DockPanel.SetDock(badge, Dock.Left);
         head.Children.Add(badge);
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(new TextBlock { Text = "Indique um amigo e ganhe +7 dias grátis", FontSize = 16, FontWeight = FontWeights.SemiBold });
+        titles.Children.Add(new TextBlock { Text = InviteText.Title, FontSize = 16, FontWeight = FontWeights.SemiBold });
         titles.Children.Add(new TextBlock { Text = "Seu amigo testa o MB Extreme por 7 dias (em vez de 3). Quando ele assinar, você ganha mais 7 dias no seu plano. Sem limite.", FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = InviteApi.Res("MutedBrush") });
         head.Children.Add(titles);
         root.Children.Add(head);

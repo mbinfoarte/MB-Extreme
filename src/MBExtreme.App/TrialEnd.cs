@@ -39,8 +39,9 @@ internal static class TrialEnd
             ResizeMode = ResizeMode.NoResize, Background = (Brush)Application.Current.FindResource("SurfaceBrush"), Content = root,
         };
         var bf = MBExtreme.Core.Notices.BlackFriday.Active(DateTimeOffset.Now);
-        choices.Children.Add(Choice(bf is null ? "⭐ Assinar um plano" : $"🔥 {bf.Label}: {bf.Percent}% OFF no anual",
-            (bf is null ? "" : $"Só até {bf.End.ToOffset(TimeSpan.FromHours(-3)):dd/MM}: {bf.Percent}% de desconto no 1º ano do plano anual. ") +
+        choices.Children.Add(Choice(bf is null ? "⭐ Assinar um plano" : $"{(bf.Natal ? "🎅" : "🔥")} {bf.Label}: {bf.Offer}",
+            (bf is null ? "" : $"Só até {bf.End.AddMinutes(-1).ToOffset(TimeSpan.FromHours(-3)):dd/MM}: " +
+                (bf.Natal ? $"{bf.Percent}% de desconto no 1º mês ou no 1º ano. " : $"{bf.Percent}% de desconto no 1º ano do plano anual. ")) +
             "Essencial, Gamer, Creator ou Técnico, a partir de R$ 24,90/mês. Depois de pagar, clique em Atualizar em Conta e licença.", true, () =>
         {
             window.Close();

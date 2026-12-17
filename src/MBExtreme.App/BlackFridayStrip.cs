@@ -9,9 +9,10 @@ using MBExtreme.Core.Notices;
 namespace MBExtreme.UI;
 
 /// <summary>
-/// Faixa da Black Friday no rodapé da janela (mesmas datas do site): texto, contagem regressiva e "Aproveitar" (abre os planos no site).
-/// Só para quem está no grátis, no teste ou no plano mensal. Fechar no ✕ esconde até a próxima etapa (a das 48 horas volta a aparecer).
-/// Também põe um aviso no sino (e no Windows, se ligado) uma vez por etapa. Fora das datas não aparece nada.
+/// Faixa das promoções no rodapé da janela (mesmas datas do site): texto, contagem regressiva e "Aproveitar" (abre os planos no site).
+/// Black Friday: preto e amarelo, só para quem está no grátis, no teste ou no plano mensal. Natal: vermelho e dourado, com o trenó e as
+/// renas na faixa, pisca-pisca no alto da janela e um cartão "+3 meses" no menu (todos com conta veem). Fechar no ✕ esconde até a próxima
+/// etapa. Também põe um aviso no sino (e no Windows, se ligado) uma vez por etapa. Fora das datas não aparece nada.
 /// </summary>
 internal sealed class BlackFridayStrip
 {
@@ -22,6 +23,11 @@ internal sealed class BlackFridayStrip
     private readonly TextBlock _text = new() { FontSize = 13, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly TextBlock _left = new() { FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xB4, 0xB4, 0xBA)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Image _sleigh = new() { Source = Controls.XmasArt.Sleigh(3), Height = 34, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _icon;
+    private readonly FrameworkElement _lights;
+    private readonly Border _sideCard;
+    private bool? _natal;
     private PromoStep? _step;
     private int _checks;
     private static string DismissFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MBExtreme", "black-friday-fechada.txt");
@@ -43,7 +49,9 @@ internal sealed class BlackFridayStrip
         };
         close.Click += (_, _) => Dismiss();
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        row.Children.Add(new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(yellow), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        _icon = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(yellow), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        row.Children.Add(_sleigh);
+        row.Children.Add(_icon);
         row.Children.Add(_title);
         row.Children.Add(_text);
         row.Children.Add(_left);
@@ -58,6 +66,17 @@ internal sealed class BlackFridayStrip
         Grid.SetColumn(_bar, 1);
         Panel.SetZIndex(_bar, 5);
         host.Children.Add(_bar);
+
+        // Natal: pisca-pisca no alto da área das telas e o cartão "+3 meses" no menu (escondidos fora da campanha)
+        _lights = Controls.XmasArt.Lights();
+        _lights.VerticalAlignment = VerticalAlignment.Top;
+        _lights.Margin = new Thickness(6, 1, 18, 0);
+        _lights.Visibility = Visibility.Collapsed;
+        Grid.SetColumn(_lights, 1);
+        Panel.SetZIndex(_lights, 4);
+        host.Children.Add(_lights);
+        _sideCard = SideCard();
+        if (host.FindName("ProfileCard") is FrameworkElement profile && profile.Parent is Panel side) side.Children.Insert(0, _sideCard);
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
         Tick();
@@ -76,17 +95,62 @@ internal sealed class BlackFridayStrip
         var license = AppServices.License;
         var status = license.Status;
         bool paid = LicenseExpiry.IsPro(status) && status.Payload?.Status != "trialing" && !license.Trial.Active;
-        bool eligible = step is not null && !license.IsVisitor && BlackFriday.ShouldShow(paid, status.Payload?.PeriodEnd, status.NoEndDate, now);
+        bool eligible = step is not null && !license.IsVisitor && BlackFriday.ShouldShow(step, paid, status.Payload?.PeriodEnd, status.NoEndDate, now);
         if (eligible)
-            AppServices.Notices.Add(new Notice(BlackFriday.NoticeId(step!), NoticeKind.News, $"{step!.Label}: {step.Percent}% OFF",
-                $"{step.Percent}% de desconto no plano anual do MB Extreme (1º ano). Clique em Aproveitar na faixa da janela ou veja os planos no site.", DateTime.Now, PageKey: "license"));
+            AppServices.Notices.Add(new Notice(BlackFriday.NoticeId(step!), NoticeKind.News, step!.Natal ? "🎁 Promoção de Natal" : $"{step.Label}: {step.Percent}% OFF",
+                step.NoticeText, DateTime.Now, PageKey: "license"));
+        SetDecor(step?.Natal == true && !license.IsVisitor);
         _step = eligible && !Dismissed(step!) ? step : null;
         if (_step is not null)
         {
             _title.Text = _step.Label.ToUpperInvariant();
-            _text.Text = $"{_step.Percent}% OFF no plano anual · 1º ano";
+            _text.Text = _step.StripText;
+            ApplyTheme(_step.Natal);
         }
         SetVisible(_step is not null);
+    }
+
+    /// <summary>Cartão de Natal no menu: "Indique um amigo e ganhe +3 meses" (abre Conta e licença, onde fica o Indique um amigo).</summary>
+    private static Border SideCard()
+    {
+        var gold = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x00));
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.White, Margin = new Thickness(0, 3, 0, 0) };
+        text.Inlines.Add(new System.Windows.Documents.Run("Indique um amigo e ganhe "));
+        text.Inlines.Add(new System.Windows.Documents.Run("+3 meses") { Foreground = gold, FontWeight = FontWeights.Bold });
+        text.Inlines.Add(new System.Windows.Documents.Run(" no plano anual."));
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = "🎅 Natal MB Extreme", FontWeight = FontWeights.Bold, FontSize = 12, Foreground = Brushes.White });
+        panel.Children.Add(text);
+        panel.Children.Add(new Image { Source = Controls.XmasArt.Sleigh(3), Height = 24, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) });
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 0, 6), Cursor = System.Windows.Input.Cursors.Hand,
+            Background = new LinearGradientBrush(Color.FromRgb(0x7A, 0x0A, 0x14), Color.FromRgb(0xE1, 0x1D, 0x2E), 45), Child = panel,
+            Visibility = Visibility.Collapsed, ToolTip = "Abrir Indique um amigo (em Conta e licença)",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(card, "Natal: indique um amigo e ganhe 3 meses");
+        card.MouseLeftButtonUp += (_, _) => MainWindow.Current?.Go("license");
+        return card;
+    }
+
+    /// <summary>Visual da campanha: Natal em vermelho e dourado com o trenó; Black Friday em preto e amarelo.</summary>
+    private void ApplyTheme(bool natal)
+    {
+        if (_natal == natal) return;
+        _natal = natal;
+        _bar.Background = natal
+            ? new LinearGradientBrush(new GradientStopCollection { new(Color.FromRgb(0x5A, 0x07, 0x10), 0), new(Color.FromRgb(0xC8, 0x10, 0x2E), 0.5), new(Color.FromRgb(0x5A, 0x07, 0x10), 1) }, 0)
+            : new SolidColorBrush(Color.FromArgb(0xF2, 0x0B, 0x0B, 0x0D));
+        _sleigh.Visibility = natal ? Visibility.Visible : Visibility.Collapsed;
+        _icon.Visibility = natal ? Visibility.Collapsed : Visibility.Visible;
+        _left.Foreground = natal ? new SolidColorBrush(Color.FromArgb(0xDD, 0xFF, 0xFF, 0xFF)) : new SolidColorBrush(Color.FromRgb(0xB4, 0xB4, 0xBA));
+    }
+
+    /// <summary>Enfeites de Natal fora da faixa (pisca-pisca e cartão do menu): ficam durante toda a campanha, mesmo com a faixa fechada.</summary>
+    private void SetDecor(bool on)
+    {
+        _lights.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        _sideCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetVisible(bool on)

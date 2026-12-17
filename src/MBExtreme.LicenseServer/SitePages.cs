@@ -76,13 +76,14 @@ public static class SitePages
         <tr><td>Painel, informações do sistema e monitor em tempo real</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
         <tr><td>Limpeza, inicialização, memória, privacidade e segurança</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
         <tr><td>Reparo do Windows (SFC, DISM, atualização, loja)</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+        <tr><td>Drivers: procurar e instalar (NVIDIA, AMD, Intel e Windows)</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
         <tr><td>Acesso remoto para suporte</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
         <tr><td>Biblioteca de jogos com otimização por jogo e perfis de driver</td><td class="c no">—</td><td class="c yes">✓</td></tr>
         <tr><td>FPS antes e depois, monitor de FPS e Modo Jogo</td><td class="c no">—</td><td class="c yes">✓</td></tr>
         <tr><td>Ajustes de desempenho, jogos e rede (com desfazer)</td><td class="c no">—</td><td class="c yes">✓</td></tr>
         <tr><td>Análise de rota, ping, perda e atraso sob carga</td><td class="c no">—</td><td class="c yes">✓</td></tr>
         <tr><td>Gravação e transmissão, benchmark e teste de estresse</td><td class="c no">—</td><td class="c yes">✓</td></tr>
-        <tr><td>Hardware e BIOS, drivers e ferramentas de arquivos</td><td class="c no">—</td><td class="c yes">✓</td></tr></table>
+        <tr><td>Hardware e BIOS, remoção de drivers e ferramentas de arquivos</td><td class="c no">—</td><td class="c yes">✓</td></tr></table>
         """;
 
     // ------------------------------------------------------------ página inicial

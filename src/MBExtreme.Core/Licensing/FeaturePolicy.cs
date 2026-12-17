@@ -21,7 +21,7 @@ public static class FeaturePolicy
 
     /// <summary>
     /// Plano mínimo de cada página paga. Tudo que não está aqui é do plano Grátis (com conta): Painel com as correções básicas,
-    /// limpeza simples, memória, programas da inicialização, programas (instalar, atualizar, desinstalar), segurança, pontos de
+    /// drivers (procurar e instalar), limpeza simples, memória, programas da inicialização, programas (instalar, atualizar, desinstalar), segurança, pontos de
     /// restauração, Central Desfazer, Teste de internet e a Central de Rede só com a Visão geral (o resto dela segue
     /// <see cref="NetCenterAccess"/>).
     /// </summary>
@@ -30,7 +30,7 @@ public static class FeaturePolicy
         // Essencial: otimização completa e manutenção
         ["bios"] = Essencial, ["bios-tune"] = Essencial, ["boot"] = Essencial, ["cleanextras"] = Essencial, ["debloat"] = Essencial,
         ["devices"] = Essencial, ["diskmap"] = Essencial, ["diskmgr"] = Essencial, ["dns"] = Essencial, ["driver-removal"] = Essencial,
-        ["drivers"] = Essencial, ["duplicates"] = Essencial, ["fakecheck"] = Essencial, ["ghosts"] = Essencial, ["hardware"] = Essencial,
+        ["duplicates"] = Essencial, ["fakecheck"] = Essencial, ["ghosts"] = Essencial, ["hardware"] = Essencial,
         ["largefiles"] = Essencial, ["net-tweaks"] = Essencial, ["periph"] = Essencial, ["periphtest"] = Essencial,
         ["privacy"] = Essencial, ["proc-profiles"] = Essencial, ["processes"] = Essencial, ["recipe"] = Essencial, ["registry"] = Essencial,
         ["removable"] = Essencial, ["repair"] = Essencial, ["services"] = Essencial, ["shredder"] = Essencial,

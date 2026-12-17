@@ -34,7 +34,7 @@ Apenas as **duas últimas licenças** (a atual e a anterior), em `%AppData%\MBEx
 - A chave privada de assinatura é criada na primeira execução do servidor e nunca sai dele.
 
 ## Planos e recursos
-A lista de páginas do plano Pro está em `src/MBExtreme.Core/Licensing/FeaturePolicy.cs` (`ProPages`). **É uma sugestão inicial; a decisão comercial é sua.** Hoje: gravação e transmissão, benchmark, antes e depois, teste de estresse, diagnóstico de latência, Modo Jogo e assistente de jogo, monitor de FPS, hardware e BIOS, receita de BIOS, analisador de rede e Wi-Fi, drivers, ajustes de desempenho, jogos e rede, e as ferramentas de arquivos grandes, duplicados e destruir arquivos. O restante é gratuito.
+A lista de páginas do plano Pro está em `src/MBExtreme.Core/Licensing/FeaturePolicy.cs` (`ProPages`). **É uma sugestão inicial; a decisão comercial é sua.** Hoje: gravação e transmissão, benchmark, antes e depois, teste de estresse, diagnóstico de latência, Modo Jogo e assistente de jogo, monitor de FPS, hardware e BIOS, receita de BIOS, analisador de rede e Wi-Fi, remoção de drivers, ajustes de desempenho, jogos e rede, e as ferramentas de arquivos grandes, duplicados e destruir arquivos. O restante é gratuito, incluindo procurar e instalar drivers.
 
 Para trocar o que é pago, edite essa lista. Para vender um recurso avulso, o servidor pode colocar a chave da página em `features` da licença.
 

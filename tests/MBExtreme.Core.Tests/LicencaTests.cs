@@ -125,7 +125,7 @@ public class LicencaTests
         Assert.True(FeaturePolicy.RequiresPro("bench"));
         Assert.False(FeaturePolicy.RequiresPro("home"));
         // cada plano inclui o anterior; "pro" (licenças antigas) vale como o maior
-        Assert.True(FeaturePolicy.PlanAllows("essencial", "drivers"));
+        Assert.True(FeaturePolicy.PlanAllows("essencial", "registry"));
         Assert.False(FeaturePolicy.PlanAllows("essencial", "bench"));
         Assert.True(FeaturePolicy.PlanAllows("gamer", "bench"));
         Assert.False(FeaturePolicy.PlanAllows("gamer", "studio"));
@@ -133,7 +133,8 @@ public class LicencaTests
         Assert.False(FeaturePolicy.PlanAllows("creator", "postinstall"));
         Assert.True(FeaturePolicy.PlanAllows("tecnico", "postinstall"));
         Assert.True(FeaturePolicy.PlanAllows("pro", "postinstall"));
-        Assert.False(FeaturePolicy.PlanAllows("free", "drivers"));
+        Assert.False(FeaturePolicy.PlanAllows("free", "registry"));
+        Assert.True(FeaturePolicy.PlanAllows("free", "drivers"));
         Assert.True(FeaturePolicy.PlanAllows("free", "home"));
     }
 
@@ -149,9 +150,9 @@ public class LicencaTests
         foreach (var page in new[] { "cleanup", "memory", "startup", "programs-install", "uninstaller", "restorepoints", "undo", "bench" })
             Assert.False(FeaturePolicy.IsAllowed(page, none, enforce: true, visitor: true), page);
         // com conta (Grátis): o básico abre, o resto pede o plano
-        foreach (var page in new[] { "cleanup", "memory", "startup", "programs-install", "uninstaller", "security", "restorepoints", "undo" })
+        foreach (var page in new[] { "cleanup", "drivers", "memory", "startup", "programs-install", "uninstaller", "security", "restorepoints", "undo" })
             Assert.True(FeaturePolicy.IsAllowed(page, free, enforce: true, visitor: true), page);
-        foreach (var page in new[] { "registry", "drivers", "repair", "storage", "periphtest", "tweaks-all", "uninstall-leftovers" })
+        foreach (var page in new[] { "bios", "driver-removal", "registry", "repair", "storage", "periphtest", "tweaks-all", "uninstall-leftovers" })
             Assert.Equal("essencial", FeaturePolicy.RequiredPlan(page));
         foreach (var page in new[] { "mbc-overview", "monitor-hz", "rgb", "fans", "bottleneck", "wallpaper", "gamelibrary" })
             Assert.Equal("gamer", FeaturePolicy.RequiredPlan(page));

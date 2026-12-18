@@ -209,6 +209,16 @@
                         <TextBlock x:Name="PowerDetail" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
                                    Foreground="{StaticResource MutedBrush}" />
                         <Border x:Name="PowerChartHost" Height="150" Margin="0,10,0,0" />
+                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
+                            <DockPanel>
+                                <Button x:Name="EnergyReportButton" DockPanel.Dock="Right" Content="Ver relatório" Style="{StaticResource GhostButton}"
+                                        Padding="12,5" VerticalAlignment="Center" Click="EnergyReport_Click" />
+                                <StackPanel>
+                                    <TextBlock Text="Este mês" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock x:Name="EnergyMonthText" FontSize="14" FontWeight="SemiBold" Text="Medindo..." TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
             </Grid>

@@ -44,7 +44,23 @@ public sealed class SensorService : IDisposable
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { return false; }
     }
 
+    private readonly object _readGate = new();
+
+    /// <summary>Última leitura feita por qualquer tela, com a hora (UTC). O medidor de energia reaproveita para não ler duas vezes.</summary>
+    public (SensorSnapshot Snapshot, DateTime AtUtc)? Last { get; private set; }
+
+    /// <summary>Lê todos os sensores. Uma leitura por vez: a biblioteca não aceita duas atualizações ao mesmo tempo.</summary>
     public SensorSnapshot Read()
+    {
+        lock (_readGate)
+        {
+            var snapshot = ReadCore();
+            Last = (snapshot, DateTime.UtcNow);
+            return snapshot;
+        }
+    }
+
+    private SensorSnapshot ReadCore()
     {
         if (_computer is null)
             return SensorSnapshot.Unavailable(_openError ?? "Sensores indisponíveis.");

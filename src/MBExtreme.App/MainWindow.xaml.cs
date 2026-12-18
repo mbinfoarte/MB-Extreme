@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         ContentRendered += (_, _) => { _ = Task.Delay(1000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(Controls.AnimClock.MarkReady))); Pages.WhatsNew.ShowOnceAfterUpdate(this); TrialEnd.ShowIfNeeded(this); if (Pages.PostInstallPage.FromIso() is not null) Go("postinstall"); SupportPresence.Start(this); CheckAdminAsync(); };
         if (AppServices.Boost.Settings.BoostAuto) AppServices.Boost.SetAuto(true);
         AppServices.AutoMemory.StartIfEnabled();
+        AppServices.Energy.Start();
         Accessibility.ApplyScale(RootGrid, AppServices.Settings.UiScale);
         // Voltar como no navegador: Alt + seta para a esquerda e o botão lateral do mouse
         PreviewKeyDown += (_, e) =>
@@ -760,6 +761,7 @@ public partial class MainWindow : Window
         "recommended" => new RecommendedPage(),
         "cpu-detail" => new ComponentMonitorPage(gpu: false),
         "gpu-detail" => new ComponentMonitorPage(gpu: true),
+        "energy" => new EnergyReportPage(),
         "ram-detail" => new MemoryXrayPage(readOnly: !AppServices.License.IsAllowed("memory")),   // antiga aba "Pentes e uso": hoje é a mesma tela
         "disks" => new DisksPage(actions: AppServices.License.IsAllowed("storage")),
         "removable" => new RemovablePage(),

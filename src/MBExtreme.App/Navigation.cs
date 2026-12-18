@@ -64,6 +64,7 @@ internal static class NavigationMap
             new("wifi", "Diagnóstico de Wi-Fi", "Sinal, banda e dicas.", "\uE774", "Rede"),
             new("sysinfo", "Informações do sistema", "Estilo CPU-Z, GPU-Z e AIDA.", "\uE770", "Informações e sensores"),
             new("cpu-detail", "Processador", "Uso, temperatura, velocidade e energia, por núcleo.", "\uE950", "Informações e sensores"),
+            new("energy", "Consumo de energia", "Quanto o PC gastou de energia na semana e no mês, em kWh e em reais.", "\uE945", "Informações e sensores"),
             new("gpu-detail", "Placa de vídeo", "Uso, temperatura, velocidade, energia e memória de vídeo.", "\uE7F4", "Informações e sensores"),
             new("disks", "Meus discos", "Saúde, espaço e velocidade de cada disco.", "\uEDA2", "Informações e sensores"),
             new("removable", "Pendrives e HDs externos", "Espaço e remoção segura.", "\uE88E", "Informações e sensores"),

@@ -71,6 +71,9 @@ internal static class AppServices
 
     public static MemoryAutoCleaner AutoMemory { get; } = new();
 
+    /// <summary>Consumo de energia do PC por dia, para o relatório semanal e mensal.</summary>
+    internal static EnergyMeter Energy { get; } = new();
+
     /// <summary>Controle: o controle escolhido, lido o tempo todo enquanto alguma tela do Controle está aberta.</summary>
     public static PadService Pads { get; } = new();
 
@@ -121,6 +124,7 @@ internal static class AppServices
     {
         License.Shutdown();
         AutoMemory.Shutdown();
+        Energy.Shutdown();
         Emulation.Stop();
         Kbm.Stop();
         Studio.Shutdown();

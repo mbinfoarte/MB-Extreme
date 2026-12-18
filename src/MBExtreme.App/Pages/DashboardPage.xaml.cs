@@ -575,6 +575,21 @@ public partial class DashboardPage : UserControl
         RouteButton.IsEnabled = true;
     }
 
+    private DateTime _energyShownAt;
+
+    /// <summary>Linha "Este mês" do cartão Energia: kWh, reais e horas ligado (atualiza no máximo a cada 30 s).</summary>
+    private void UpdateEnergyMonth()
+    {
+        if (DateTime.UtcNow - _energyShownAt < TimeSpan.FromSeconds(30)) return;
+        _energyShownAt = DateTime.UtcNow;
+        var r = AppServices.Energy.Report(MBExtreme.Core.Energy.EnergyPeriod.Month(DateOnly.FromDateTime(DateTime.Now)));
+        EnergyMonthText.Text = r.HasData
+            ? $"{EnergyReportPage.Kwh(r.Kwh)} · {EnergyReportPage.Money(r.Cost)} · {r.Hours:0} h ligado"
+            : "Medindo. O total aparece em alguns minutos.";
+    }
+
+    private void EnergyReport_Click(object sender, RoutedEventArgs e) => MainWindow.Current?.Go("energy");
+
     private void UpdateSensors(SensorSnapshot s)
     {
         SensorHint.Visibility = _live && s.Message is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -601,6 +616,7 @@ public partial class DashboardPage : UserControl
             ? null
             : (s.CpuPowerWatts ?? 0) + (s.GpuPowerWatts ?? 0);
         PowerTotalText.Text = total is double w ? $"{w:0} W" : "—";
+        UpdateEnergyMonth();
         PowerDetail.Text = Join(
             s.CpuPowerWatts is double a ? $"CPU {a:0} W" : null,
             s.GpuPowerWatts is double b ? $"GPU {b:0} W" : null);

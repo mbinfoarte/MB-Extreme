@@ -642,12 +642,15 @@ internal sealed class PadOverclockPage : UserControl
         measure.Click += async (_, _) => await MeasureAsync();
         var undo = PadUi.Button("Voltar para 250 Hz (desfazer)");
         undo.Click += (_, _) => Undo();
+        var repair = PadUi.Button("Consertar o controle apagado");
+        repair.Click += (_, _) => RepairDark();
         var site = PadUi.Button("Site oficial do driver");
         site.Click += (_, _) => PadUi.Open(PadOverclock.RepositoryUrl);
         buttons.Children.Add(install);
         buttons.Children.Add(restart);
         buttons.Children.Add(measure);
         buttons.Children.Add(undo);
+        buttons.Children.Add(repair);
         buttons.Children.Add(site);
         steps.Children.Add(buttons);
         steps.Children.Add(_status);
@@ -742,7 +745,8 @@ internal sealed class PadOverclockPage : UserControl
                 _status.Text = "O pacote baixado não tem o Setup.exe. Abra o site oficial do driver e baixe manualmente.";
                 return;
             }
-            if (PadSystem.MemoryIntegrityOn()) PrepareNoPatch(setup);
+            // sempre a versão sem patch: o controle é "Full Speed" e não precisa do patch, e a com patch é bloqueada pela Integridade de memória
+            if (!PrepareNoPatch()) return;
             OpenSetup(setup);
             _status.Foreground = PadUi.Res("MutedBrush");
             _status.Text = "Na janela do driver: escolha a linha do controle, marque Filter On Device, escolha 1000 em Rate, Install Service e Restart. Depois clique em Medir agora.";
@@ -755,21 +759,56 @@ internal sealed class PadOverclockPage : UserControl
     }
 
     /// <summary>
-    /// Com a Integridade de memória ligada, a versão com patch não carrega: copia a versão sem patch (DRIVER\AMD64_AS\NOPATCH, indicada pelo
-    /// autor para controles e mouses) para junto do Setup.exe, que instala o que está na pasta dele.
+    /// Troca o driver com patch pelo sem patch dentro do pacote (o mesmo que o nopatch.cmd do autor faz): o Setup.exe instala o
+    /// DRIVER\AMD64_AS\hidusbf.sys, então a versão sem patch precisa estar ali. Confere a cópia; se falhar, não abre a janela do driver,
+    /// para não instalar a versão com patch (com a Integridade de memória ligada ela não carrega e o controle apaga).
     /// </summary>
-    private void PrepareNoPatch(string setup)
+    private bool PrepareNoPatch()
     {
         try
         {
-            string? folder = OverclockDiagnosis.NoPatchFolder(Directory.EnumerateDirectories(ToolDir, "*", SearchOption.AllDirectories));
-            if (folder is null) return;
-            string dest = System.IO.Path.GetDirectoryName(setup)!;
-            foreach (string file in Directory.EnumerateFiles(folder).Where(f => f.EndsWith(".sys", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cat", StringComparison.OrdinalIgnoreCase)))
-                File.Copy(file, System.IO.Path.Combine(dest, System.IO.Path.GetFileName(file)), overwrite: true);
-            _status.Text = "Integridade de memória ligada: preparei a versão do driver sem patch, que funciona com ela.";
+            var copies = OverclockDiagnosis.NoPatchCopies(Directory.EnumerateFiles(ToolDir, "hidusbf.sys", SearchOption.AllDirectories));
+            if (copies.Count == 0) throw new IOException("o pacote não tem a pasta NOPATCH");
+            foreach (var (from, to) in copies)
+            {
+                File.Copy(from, to, overwrite: true);
+                if (!File.ReadAllBytes(from).AsSpan().SequenceEqual(File.ReadAllBytes(to))) throw new IOException("a cópia não conferiu");
+            }
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _status.Foreground = PadUi.Res("BadBrush");
+            _status.Text = "Não deu para preparar a versão do driver sem patch (" + ex.Message + "). A janela não foi aberta para não instalar a versão errada.";
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Controle apagado: o filtro ficou no controle, mas o driver não carregou. Prepara a versão sem patch e abre a janela do driver
+    /// com os passos para tirar o filtro (o controle volta) e instalar de novo, agora com a versão certa.
+    /// </summary>
+    private void RepairDark()
+    {
+        string? setup = FindSetup();
+        if (setup is null)
+        {
+            MessageBox.Show("A janela do driver não foi encontrada. Abra o Gerenciador de Dispositivos, desinstale o controle (o item com aviso amarelo) e tire e coloque o cabo. Depois clique em \"Instalar driver e abrir a janela\".",
+                "Consertar o controle", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!PrepareNoPatch()) return;
+        MessageBox.Show("Na janela do driver, nesta ordem:\n\n" +
+            "1. Clique em [with Problem] e escolha a linha do controle (VID_054C).\n" +
+            "2. Desmarque Filter On Device e clique em Restart. O controle volta na hora.\n" +
+            "3. Clique com o botão direito em Install Service e escolha UnInstall Service.\n" +
+            "4. Clique em Install Service de novo: agora vai a versão sem patch, que funciona com a Integridade de memória.\n" +
+            "5. Marque Filter On Device na linha do controle, escolha 1000 e clique em Restart.\n\n" +
+            "Se aparecer o aviso \"Patching versions...\" de novo, pare e clique em Não.",
+            "Consertar o controle apagado", MessageBoxButton.OK, MessageBoxImage.Information);
+        OpenSetup(setup);
+        _status.Foreground = PadUi.Res("MutedBrush");
+        _status.Text = "Depois dos passos na janela do driver, clique em \"Reiniciar o controle e medir\".";
     }
 
     /// <summary>Desliga e liga o controle no Windows (como tirar e pôr o cabo), espera ele voltar e mede.</summary>

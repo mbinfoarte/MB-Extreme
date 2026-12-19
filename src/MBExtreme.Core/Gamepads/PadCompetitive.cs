@@ -124,7 +124,10 @@ public static class OverclockDiagnosis
             usb ? new(true, "Controle no cabo USB.") : new(false, "Controle fora do cabo.", "Ligue o DualSense no cabo, direto numa porta de trás do PC. No Bluetooth a taxa não muda."),
             driverInstalled ? new(true, "Driver hidusbf instalado.") : new(false, "Driver hidusbf não instalado.", "Clique em \"Instalar driver e abrir a janela\" e, na janela, em Install Service."),
         };
-        if (driverInstalled)
+        if (driverInstalled && !serviceRunning && filterOnPad)
+            list.Add(new(false, "O controle está com o filtro, mas o driver não carregou: por isso ele fica apagado.",
+                "Clique em \"Consertar o controle apagado\". Na janela do driver: clique em [with Problem], escolha a linha do controle, desmarque Filter On Device e clique em Restart. O controle volta na hora."));
+        else if (driverInstalled)
             list.Add(serviceRunning ? new(true, "Driver rodando.")
                 : new(false, "O driver está instalado, mas não está rodando.", memoryIntegrityOn
                     ? "A Integridade de memória pode estar bloqueando o driver. Use a versão sem patch (o programa já prepara) ou desligue em Segurança do Windows › Segurança do dispositivo › Isolamento de núcleo e reinicie o PC."
@@ -139,6 +142,29 @@ public static class OverclockDiagnosis
             >= 400 => new(null, $"Medido: {measuredHz:0} Hz.", "Escolha 1000 na janela do driver e confira se o controle está direto numa porta de trás, sem hub."),
             _ => new(false, $"Medido: {measuredHz:0} Hz (taxa de fábrica).", "Depois de mudar na janela do driver, clique em \"Reiniciar o controle e medir\"."),
         });
+        return list;
+    }
+
+    /// <summary>
+    /// Cópias que trocam o driver com patch pelo sem patch, como o nopatch.cmd do autor: cada DRIVER\&lt;arquitetura&gt;\NOPATCH\hidusbf.sys
+    /// vai para DRIVER\&lt;arquitetura&gt;\hidusbf.sys, que é o arquivo que o Setup.exe instala. O DualSense e o DualShock 4 são "Full Speed":
+    /// o autor diz que esses nunca precisam do patch, e a versão sem patch é a única que carrega com a Integridade de memória ligada.
+    /// </summary>
+    public static IReadOnlyList<(string From, string To)> NoPatchCopies(IEnumerable<string> files)
+    {
+        var arch = new[] { "AMD64", "AMD64_AS", "NTX86", "NTX86_AS" };
+        var list = new List<(string, string)>();
+        foreach (string file in files)
+        {
+            var parts = file.Replace('\\', '/').Split('/');
+            if (parts.Length < 3) continue;
+            if (!parts[^1].Equals("hidusbf.sys", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!parts[^2].Equals("NOPATCH", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!arch.Contains(parts[^3], StringComparer.OrdinalIgnoreCase)) continue;
+            var sep = file.Contains('\\') ? '\\' : '/';
+            string archDir = file[..file.Replace('\\', '/').LastIndexOf("/" + parts[^2] + "/", StringComparison.Ordinal)];
+            list.Add((file, archDir + sep + "hidusbf.sys"));
+        }
         return list;
     }
 

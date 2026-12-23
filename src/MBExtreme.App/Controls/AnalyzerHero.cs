@@ -350,10 +350,8 @@ internal sealed class AnalyzerHero : UserControl
         var open = _report.Findings.Where(f => f.IsProblem && !ignored.Contains(f.Id)).ToList();
         int fixes = HealthWheel.CenterFixes(_runs, ignored).Count;
         _title.Text = _report.Cancelled ? "Análise parada antes do fim" : HealthScore.Headline(score);
-        bool visitor = AppServices.License.IsVisitor;
         string when = $"Última análise: hoje às {_report.Finished.ToLocalTime():HH:mm}.";
         _subtitle.Text = open.Count == 0 ? "Nada para resolver. " + when
-            : visitor ? $"Encontramos {open.Count} problema(s). Crie sua conta grátis para corrigir com um clique (e ganhe 3 dias do plano Gamer)."
             : fixes > 0 ? $"{open.Count} item(ns) para resolver. Clique em Corrigir no centro da roda, ou corrija um item de cada vez. " + when
             : $"{open.Count} item(ns) para resolver. Use o botão embaixo de cada item. " + when;
 
@@ -422,7 +420,6 @@ internal sealed class AnalyzerHero : UserControl
     private async Task FixAsync(IReadOnlyList<Finding> chosen)
     {
         if (_busy) return;
-        if (AppServices.License.IsVisitor) { VisitorStrip.SignIn(signUp: true); return; }   // modo visitante: só analisa; corrigir pede a conta grátis
         if (chosen.Count == 0) { _subtitle.Text = "Nada para corrigir sozinho agora."; return; }
         // as operações leem o estado atual: monta uma vez e usa as mesmas na confirmação e na correção
         var plan = chosen.Select(f => (Finding: f, Ops: f.Fix!.Operations!())).ToList();

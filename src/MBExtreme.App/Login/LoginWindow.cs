@@ -24,7 +24,7 @@ internal sealed class LoginWindow : Window
     /// <summary>Deu certo (a licença entrou).</summary>
     public bool Success { get; private set; }
 
-    /// <summary>Clicou em "Pular por enquanto": o programa abre em modo visitante (só analisar, sem corrigir).</summary>
+    /// <summary>Clicou em "Pular por enquanto": o programa abre em modo visitante (plano Grátis, sem conta).</summary>
     public bool Skipped { get; private set; }
 
     private readonly bool _required;
@@ -61,7 +61,7 @@ internal sealed class LoginWindow : Window
         Content = card;
         Closed += (_, _) => _cts?.Cancel();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
-        if (signUp) ShowSignUp(); else ShowSignIn();
+        if (signUp) ShowSignUp(); else if (required) ShowChoice(); else ShowSignIn();
     }
 
     /// <summary>Abre a janela (se ainda não houver conta neste PC). Devolve true quando a licença entrou.</summary>
@@ -173,8 +173,70 @@ internal sealed class LoginWindow : Window
         return g;
     }
 
-    /// <summary>"Pular por enquanto": abre o programa sem conta (modo visitante). Fechar no X continua fechando o MB na primeira vez.</summary>
-    private UIElement SkipLink() => Link("", "Pular por enquanto", () => { Skipped = true; Close(); });
+    /// <summary>Na abertura do programa: volta para a tela das 3 opções. Aberta de dentro do programa: nada.</summary>
+    private void AddBack()
+    {
+        if (_required) _body.Children.Add(Link("", "Voltar", ShowChoice));
+    }
+
+    /// <summary>
+    /// Uma das 3 opções da tela de abertura: ícone, título e explicação curta. <paramref name="tag"/> é a etiqueta em cima do botão
+    /// (o destaque do "Pular por enquanto").
+    /// </summary>
+    private UIElement Choice(string icon, string title, string sub, Brush background, Brush border, Brush titleColor, Brush subColor, Action click, string? tag = null, bool arrow = false)
+    {
+        var row = new DockPanel { LastChildFill = true };
+        var glyph = new TextBlock { Text = icon, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 18, Foreground = titleColor, Width = 26, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        DockPanel.SetDock(glyph, Dock.Left);
+        row.Children.Add(glyph);
+        if (arrow)
+        {
+            var go = new TextBlock { Text = "\uE76C", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = titleColor, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            DockPanel.SetDock(go, Dock.Right);
+            row.Children.Add(go);
+        }
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = title, FontSize = 15.5, FontWeight = FontWeights.Bold, Foreground = titleColor });
+        text.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = subColor, TextWrapping = TextWrapping.Wrap });
+        row.Children.Add(text);
+
+        var b = new Button
+        {
+            Content = row, Background = background, BorderBrush = border, BorderThickness = new Thickness(border == Brushes.Transparent ? 0 : 1.6),
+            Padding = new Thickness(16, 12, 16, 12), Cursor = Cursors.Hand, Template = ChoiceTemplate(), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(b, title);
+        b.MouseEnter += (_, _) => b.Opacity = 0.88;
+        b.MouseLeave += (_, _) => b.Opacity = 1;
+        b.Click += (_, _) => click();
+        if (tag is null) { b.Margin = new Thickness(0, 0, 0, 10); return b; }
+
+        var host = new Grid { Margin = new Thickness(0, 12, 0, 10) };
+        host.Children.Add(b);
+        host.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Yellow), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 1, 8, 2), Margin = new Thickness(16, -10, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
+            Child = new TextBlock { Text = tag, FontSize = 10.5, FontWeight = FontWeights.ExtraBold, Foreground = Brushes.Black },
+        });
+        return host;
+    }
+
+    private static ControlTemplate ChoiceTemplate()
+    {
+        var t = new ControlTemplate(typeof(Button));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        cp.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+        border.AppendChild(cp);
+        t.VisualTree = border;
+        return t;
+    }
 
     private UIElement Link(string before, string link, Action click)
     {
@@ -187,6 +249,23 @@ internal sealed class LoginWindow : Window
     }
 
     // ------------------------------------------------------------ telas
+
+    /// <summary>
+    /// Ao abrir o programa sem conta: 3 opções claras. Criar conta grátis, Entrar e Pular por enquanto (em destaque, para quem só quer
+    /// testar: o programa abre sem conta, com o plano Grátis, e lembra de criar a conta depois).
+    /// </summary>
+    private void ShowChoice()
+    {
+        Head("Bem-vindo ao MB Extreme", "Escolha como quer começar");
+        var yellow = new SolidColorBrush(Yellow);
+        _body.Children.Add(Choice("\uE710", "Criar conta grátis", "Ganhe 3 dias do plano Gamer, sem cartão", yellow, Brushes.Transparent, Brushes.Black,
+            new SolidColorBrush(Color.FromRgb(0x2A, 0x22, 0x00)), ShowSignUp));
+        _body.Children.Add(Choice("\uE8FA", "Entrar", "Já tenho conta (Google ou e-mail)", Brushes.Transparent, yellow, yellow,
+            new SolidColorBrush(Color.FromRgb(0xD4, 0xD4, 0xD8)), ShowSignIn));
+        _body.Children.Add(Choice("\uE893", "Pular por enquanto", "Use o programa agora. Crie a conta depois.", new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xC4, 0x00)),
+            yellow, yellow, new SolidColorBrush(Color.FromRgb(0xE4, 0xE4, 0xE7)), () => { Skipped = true; Close(); }, tag: "QUER SÓ TESTAR?", arrow: true));
+        _body.Children.Add(Link("Recebeu do técnico?", "Tenho uma chave (serial)", ShowKey));
+    }
 
     private void ShowSignIn()
     {
@@ -214,8 +293,8 @@ internal sealed class LoginWindow : Window
             await ActivateAsync();
         }));
         _body.Children.Add(Link("Não tem conta?", "Criar conta grátis", ShowSignUp));
-        _body.Children.Add(Link("Recebeu do técnico?", "Tenho uma chave (serial)", ShowKey));
-        _body.Children.Add(SkipLink());
+        if (!_required) _body.Children.Add(Link("Recebeu do técnico?", "Tenho uma chave (serial)", ShowKey));
+        AddBack();
         Loaded += (_, _) => (email.Text.Length == 0 ? (Control)email : pass).Focus();
     }
 
@@ -245,7 +324,7 @@ internal sealed class LoginWindow : Window
             Text = "Quando o teste acabar, é só entrar com a sua conta para continuar: os dias que faltam vão junto.", FontSize = 11.5,
             Foreground = Res("MutedBrush"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 8),
         });
-        _body.Children.Add(Link("", "Voltar", ShowSignIn));
+        _body.Children.Add(Link("", "Voltar", _required ? ShowChoice : ShowSignIn));
         Dispatcher.BeginInvoke(new Action(() => key.Focus()), System.Windows.Threading.DispatcherPriority.Input);
     }
 
@@ -284,7 +363,7 @@ internal sealed class LoginWindow : Window
             await ActivateAsync();
         }));
         _body.Children.Add(Link("Já tem conta?", "Entrar", ShowSignIn));
-        _body.Children.Add(SkipLink());
+        AddBack();
     }
 
     private void ShowVerify()

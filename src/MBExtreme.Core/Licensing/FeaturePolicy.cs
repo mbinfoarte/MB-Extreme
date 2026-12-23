@@ -20,7 +20,7 @@ public static class FeaturePolicy
     };
 
     /// <summary>
-    /// Plano mínimo de cada página paga. Tudo que não está aqui é do plano Grátis (com conta): Painel com as correções básicas,
+    /// Plano mínimo de cada página paga. Tudo que não está aqui é do plano Grátis (com ou sem conta): Painel com as correções básicas,
     /// drivers (procurar e instalar), limpeza simples, memória, programas da inicialização, programas (instalar, atualizar, desinstalar), segurança, pontos de
     /// restauração, Central Desfazer, Teste de internet e a Central de Rede só com a Visão geral (o resto dela segue
     /// <see cref="NetCenterAccess"/>).
@@ -49,16 +49,6 @@ public static class FeaturePolicy
         ["formatbackup"] = Tecnico, ["iso-create"] = Tecnico, ["netanalyzer"] = Tecnico, ["postinstall"] = Tecnico, ["reinstall"] = Tecnico, ["remote-tech"] = Tecnico, ["service"] = Tecnico,
     };
 
-    /// <summary>
-    /// O que abre sem conta (modo visitante): Painel (só analisar), Meu PC (ver), Suporte, Nossas Redes e Sobre, além da própria tela
-    /// de conta. O resto mostra o cadeado "Crie sua conta grátis e ganhe 3 dias do plano Gamer".
-    /// </summary>
-    public static IReadOnlySet<string> VisitorPages { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "a11y", "about", "alltools", "cpu-detail", "diagnose", "disks", "energy", "gpu-detail", "home", "license", "live", "monitor", "news", "ram-detail",
-        "remote", "social", "suggest", "support", "sysinfo", "win11",
-    };
-
     /// <summary>Páginas pagas (qualquer plano).</summary>
     public static IReadOnlyCollection<string> ProPages => (IReadOnlyCollection<string>)PagePlans.Keys;
 
@@ -78,13 +68,12 @@ public static class FeaturePolicy
     public static bool PlanAllows(string? plan, string pageKey) => RequiredPlan(pageKey) is not { } need || Rank(plan) >= Rank(need);
 
     /// <summary>
-    /// A página pode abrir? Sem aplicação de licença, no teste grátis ou com o plano certo, sim. Visitante (sem conta) só abre
-    /// <see cref="VisitorPages"/>.
+    /// A página pode abrir? Sem aplicação de licença, no teste grátis ou com o plano certo, sim. Quem pulou o cadastro (sem conta)
+    /// usa o mesmo que o plano Grátis: as páginas pagas pedem o plano.
     /// </summary>
-    public static bool IsAllowed(string pageKey, LicenseStatus status, bool enforce, bool trialActive = false, bool visitor = false)
+    public static bool IsAllowed(string pageKey, LicenseStatus status, bool enforce, bool trialActive = false)
     {
         if (!enforce) return true;
-        if (visitor && !trialActive && status.Payload is null) return VisitorPages.Contains(pageKey);
         if (!RequiresPro(pageKey) || trialActive) return true;   // no teste grátis, tudo fica liberado
         if (!status.IsValid || status.Payload is null) return false;
         return PlanAllows(status.Plan, pageKey) || status.Payload.Features.Contains(pageKey);

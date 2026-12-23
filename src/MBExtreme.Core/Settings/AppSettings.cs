@@ -118,6 +118,9 @@ public sealed class AppSettings
     /// <summary>Chave usada para ativar este PC sem conta (protegida pelo Windows): ao entrar com a conta, ela vai para a conta.</summary>
     public string? LicenseKeyProtected { get; set; }
 
+    /// <summary>Dia (aaaa-mm-dd) em que o aviso "Crie sua conta grátis" apareceu para quem está sem conta. Aparece no máximo 1 vez por dia.</summary>
+    public string? AccountReminderDay { get; set; }
+
     // ---- Desligamento programado pelo MB Extreme (para o app lembrar depois de fechar)
     public long ScheduledShutdownUtcTicks { get; set; }
 

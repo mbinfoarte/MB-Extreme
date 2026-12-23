@@ -717,7 +717,7 @@ public sealed class UpgradePage : ToolPageBase
                                 "Os recursos gratuitos continuam disponíveis no menu."));
     }
 
-    /// <summary>Modo visitante (pulou o cadastro): cadeado com o convite para a conta grátis e os 3 dias do plano Gamer.</summary>
+    /// <summary>Modo visitante (pulou o cadastro), numa página paga: convite para a conta grátis e os 3 dias do plano Gamer.</summary>
     private void BuildVisitor()
     {
         var accent = (Brush)Application.Current.FindResource("AccentBrush");
@@ -726,16 +726,14 @@ public sealed class UpgradePage : ToolPageBase
         box.Children.Add(new TextBlock { Text = "Crie sua conta grátis e ganhe 3 dias do plano Gamer", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = accent, TextWrapping = TextWrapping.Wrap });
         box.Children.Add(new TextBlock
         {
-            Text = "Você está no modo visitante: dá para analisar o PC, ver as peças e falar com o suporte. Com a conta grátis você libera:",
+            Text = "Sem conta, você já usa a análise, os drivers, a limpeza, os programas e o suporte. Com a conta grátis você ganha:",
             FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8),
         });
         foreach (var item in new[]
         {
-            "Corrigir os problemas do Painel com um clique",
-            "Limpeza, memória e programas da inicialização",
-            "Instalar, atualizar e desinstalar programas",
-            "Segurança, pontos de restauração e Central Desfazer",
             "3 dias do plano Gamer completo, sem cartão",
+            "Este PC guardado na sua conta",
+            "Assinar um plano quando quiser, sem perder nada",
         })
             box.Children.Add(new TextBlock { Text = "✓  " + item, FontSize = 13.5, Margin = new Thickness(4, 2, 0, 2), TextWrapping = TextWrapping.Wrap });
         box.Children.Add(new Border { Height = 12 });
@@ -746,7 +744,7 @@ public sealed class UpgradePage : ToolPageBase
     }
 
     private static string Subtitle(string key) => AppServices.License.IsVisitor
-        ? "Recurso para quem tem conta (grátis)."
+        ? $"Este recurso faz parte do plano {FeaturePolicy.Title(FeaturePolicy.RequiredPlan(key) ?? FeaturePolicy.Gamer)}. Teste grátis por 3 dias criando a sua conta."
         : key == "iso-create"
             ? "O Criador de ISO faz parte do plano Técnico, ou compre só o Kit MB para ISO por R$ 29,90 (pagamento único). Depois de comprar, clique em Atualizar em Conta e licença."
             : $"Este recurso faz parte do plano {FeaturePolicy.Title(FeaturePolicy.RequiredPlan(key) ?? FeaturePolicy.Gamer)}.";

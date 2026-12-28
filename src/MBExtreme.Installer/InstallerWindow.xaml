@@ -117,7 +117,7 @@
                         <CheckBox x:Name="TrayBox" IsChecked="True" Margin="0,6,0,0" Foreground="{StaticResource TextBrush}"
                                   Content="Painel MB na bandeja (ao lado do relógio): Modo jogo, temperaturas e atalhos, abrindo com o Windows" />
                         <CheckBox x:Name="WidgetBox" IsChecked="True" Margin="0,6,0,0" Foreground="{StaticResource TextBrush}"
-                                  Content="Barra flutuante na área de trabalho: RAM, CPU, disco e rede (a seta abre o Painel MB)" />
+                                  Content="Widget na barra de tarefas: saúde do PC, RAM, CPU e rede (a seta abre os modos e atalhos)" />
                         <TextBlock Margin="0,16,0,0" TextWrapping="Wrap" FontSize="11" Foreground="#7A7A7A"
                                    Text="Pede permissão de administrador. Nada é alterado no Windows até você aplicar ajustes dentro do programa." />
                     </StackPanel>

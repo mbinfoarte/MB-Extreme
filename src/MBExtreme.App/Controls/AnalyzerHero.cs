@@ -337,6 +337,12 @@ internal sealed class AnalyzerHero : UserControl
         for (int i = 0; i < _checks.Count; i++)
             _runs[i] = _report.Checks.FirstOrDefault(r => r.CheckId == _checks[i].Id) ?? _runs[i];
         int score = HealthScore.Of(_report.Findings, ignored);
+        if (!_report.Cancelled)
+        {
+            AppServices.Settings.LastHealthScore = score;
+            AppServices.Settings.LastHealthUtc = _report.Finished.UtcDateTime;
+            AppServices.Settings.Save();
+        }
         var color = HealthScore.Level(score) switch { 2 => Yellow, 1 => new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x1F)), _ => Res("BadBrush") };
         _wheel.Core.Running = false;
         _wheel.Core.Accent = color is SolidColorBrush sb ? sb.Color : Color.FromRgb(0xFF, 0xC4, 0x00);

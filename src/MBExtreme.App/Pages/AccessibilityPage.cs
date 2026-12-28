@@ -66,13 +66,13 @@ public sealed class AccessibilityPage : ToolPageBase
         Body.Children.Add(tray);
         var widget = new System.Windows.Controls.CheckBox
         {
-            Content = "Mostrar o widget flutuante (barrinha com RAM, CPU, disco e rede na área de trabalho)",
+            Content = "Mostrar o widget (saúde do PC, RAM, CPU, disco e rede na barra de tarefas)",
             IsChecked = AppServices.Settings.WidgetEnabled, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 4, 0, 4),
         };
         widget.Click += (_, _) =>
         {
             MainWindow.Current?.SetWidget(widget.IsChecked == true);
-            SetStatus(widget.IsChecked == true ? "Widget ligado: arraste para onde quiser. Para esconder, clique no X do widget ou aqui." : "Widget escondido.", "OkBrush");
+            SetStatus(widget.IsChecked == true ? "Widget ligado, ao lado do relógio. Clique nele com o botão direito para mudar o lugar, a transparência e o que aparece." : "Widget escondido.", "OkBrush");
         };
         Body.Children.Add(widget);
         var startup = new System.Windows.Controls.CheckBox

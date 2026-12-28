@@ -927,7 +927,7 @@
         </Setter>
     </Style>
 
-    <!-- Menu escuro e simples (sem submenus), usado em "Mais opções" -->
+    <!-- Menu escuro, com ou sem submenu: "Mais opções" e botão direito do widget -->
     <Style x:Key="DarkMenu" TargetType="ContextMenu">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="Template">
@@ -947,13 +947,26 @@
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
                     <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="10,6,16,6">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="11" Width="20"
+                        <DockPanel>
+                            <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="11" Width="20" DockPanel.Dock="Left"
                                        VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" Visibility="Hidden" />
+                            <TextBlock x:Name="More" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="9" Margin="16,0,-6,0" DockPanel.Dock="Right"
+                                       VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
+                            <Popup x:Name="PART_Popup" DockPanel.Dock="Right" Placement="Right" HorizontalOffset="2" VerticalOffset="-4" AllowsTransparency="True" Focusable="False"
+                                   PlacementTarget="{Binding ElementName=Bd}"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                        CornerRadius="10" Padding="4">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </Border>
+                            </Popup>
                             <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
-                        </StackPanel>
+                        </DockPanel>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="True">
+                            <Setter TargetName="More" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource BorderBrush}" />
                         </Trigger>

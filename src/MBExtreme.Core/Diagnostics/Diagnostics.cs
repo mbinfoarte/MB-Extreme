@@ -152,6 +152,9 @@ public static class HealthScore
         return Math.Clamp(score, 0, 100);
     }
 
+    /// <summary>Nota de uma análise guardada no histórico (que não sabe quais itens foram ignorados).</summary>
+    public static int Of(DiagnosticSummary s) => Math.Clamp(100 - s.Critical * 25 - s.Problems * 12 - s.Warnings * 5, 0, 100);
+
     /// <summary>Frase do título do Painel para a nota.</summary>
     public static string Headline(int score) => score switch
     {

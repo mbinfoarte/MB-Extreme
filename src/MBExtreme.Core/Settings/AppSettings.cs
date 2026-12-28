@@ -314,7 +314,20 @@ public sealed class AppSettings
     public bool NoticesToast { get; set; } = true;
     public DateTime? LastStartupNotice { get; set; }
 
-    /// <summary>Posição guardada do widget flutuante (-1 = ainda não movido).</summary>
+    /// <summary>Onde o widget fica: "barra" (na barra de tarefas), "canto" (fixo, por cima das janelas) ou "solto" (na área de trabalho).</summary>
+    public string WidgetMode { get; set; } = WidgetLayout.Taskbar;
+    /// <summary>Canto do modo fixo: "se", "sd", "ie" ou "id" (superior/inferior, esquerdo/direito).</summary>
+    public string WidgetCorner { get; set; } = WidgetLayout.BottomRight;
+    /// <summary>Opacidade do widget (1 = sem transparência).</summary>
+    public double WidgetOpacity { get; set; } = 0.8;
+    /// <summary>O que o widget mostra (chaves de <see cref="WidgetLayout.Items"/>).</summary>
+    public List<string> WidgetItems { get; set; } = new() { WidgetLayout.Health, WidgetLayout.Ram, WidgetLayout.Cpu, WidgetLayout.Net };
+
+    /// <summary>Nota da última análise completa do Painel e quando foi, para o widget e o Painel MB mostrarem a mesma nota.</summary>
+    public int? LastHealthScore { get; set; }
+    public DateTime? LastHealthUtc { get; set; }
+
+    /// <summary>Posição guardada do widget solto (-1 = ainda não movido).</summary>
     public double WidgetX { get; set; } = -1;
     public double WidgetY { get; set; } = -1;
 

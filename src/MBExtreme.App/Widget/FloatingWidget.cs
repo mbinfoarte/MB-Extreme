@@ -1,194 +1,332 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using MBExtreme.Core.Diagnostics;
 using MBExtreme.Core.Memory;
 using MBExtreme.Core.Sensors;
+using MBExtreme.Core.Settings;
 
 namespace MBExtreme.UI.Widget;
 
 /// <summary>
-/// Barrinha flutuante na área de trabalho (estilo HUD): foguete do MB, RAM, CPU, disco e rede, atualizando a cada segundo.
-/// Sempre no topo, sem moldura, arrastável; guarda a posição. Um botão abre o programa e outro esconde o widget.
+/// Widget fino: saúde do PC, RAM, CPU, disco e rede numa linha. Três lugares: encaixado na barra de tarefas, fixo num canto (por cima
+/// das janelas) ou solto na área de trabalho (as janelas passam por cima). A setinha abre o <see cref="WidgetPanel"/>; o botão direito
+/// tem as opções. Some com jogo ou vídeo em tela cheia. O Windows 11 não deixa programas entrarem na barra de tarefas: no modo da
+/// barra ele é uma janela posta em cima do espaço livre dela, acompanhando os botões.
 /// </summary>
 public sealed class FloatingWidget : Window
 {
+    private const double BarHeight = 28, SidePadding = 8, ArrowWidth = 24, Gap = 6;
+    private static readonly Color Yellow = Color.FromRgb(0xFF, 0xC4, 0x00), Muted = Color.FromRgb(0xA8, 0xA8, 0xB0);
+
     private readonly WindowsUsage _usage = new();
     private readonly MBExtreme.Core.Network.NetworkMonitor _net = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly TextBlock _ram = Value(), _cpu = Value(), _disk = Value(), _netText = Value();
+    private readonly TextBlock _health = Value(), _ram = Value(), _cpu = Value(), _disk = Value(), _netText = Value();
+    private readonly Dictionary<string, FrameworkElement> _items = new();
+    private readonly Border _card = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Height = BarHeight };
+    private readonly TextBlock _arrow = new() { Text = "\uE70E", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xC9, 0xD1)) };
     private readonly Action _openApp;
-    private readonly Action<Rect?>? _openPanel;
+    private readonly WidgetNative.WinEventProc _onForeground;   // guardado: o Windows chama enquanto o widget existir
+    private IntPtr _hwnd, _hook, _fullscreen;
+    private WidgetPanel? _panel;
+    private bool _menuOpen, _dragging, _scanning, _light, _closed;
+    private int _tick;
+    private (double TrayLeft, List<(double Left, double Right)> Buttons)? _bar;
 
-    private static TextBlock Value() => new() { FontSize = 15, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x00)) };
+    private static TextBlock Value() => new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Yellow), VerticalAlignment = VerticalAlignment.Center };
 
-    public FloatingWidget(Action openApp, Action<Rect?>? openPanel = null)
+    public FloatingWidget(Action openApp)
     {
         _openApp = openApp;
-        _openPanel = openPanel;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         ShowInTaskbar = false;
-        Topmost = true;
+        ShowActivated = false;
         SizeToContent = SizeToContent.WidthAndHeight;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        UseLayoutRounding = true;
         Title = "MB Extreme";
-
-        var s = AppServices.Settings;
-        WindowStartupLocation = s.WidgetX >= 0 && s.WidgetY >= 0 ? WindowStartupLocation.Manual : WindowStartupLocation.CenterScreen;
-        if (s.WidgetX >= 0) { Left = s.WidgetX; Top = s.WidgetY; }
-
+        Opacity = 0;   // só aparece depois de achar o lugar
+        Left = AppServices.Settings.WidgetX;
+        Top = AppServices.Settings.WidgetY;
         Content = BuildCard();
-        MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
-        LocationChanged += (_, _) => { AppServices.Settings.WidgetX = Left; AppServices.Settings.WidgetY = Top; };
-        Closed += (_, _) => { _timer.Stop(); _usage.Dispose(); AppServices.Settings.Save(); };
 
+        _onForeground = (_, _, _, _, _, _, _) => { if (!_closed) Dispatcher.BeginInvoke(new Action(Place)); };
+        SourceInitialized += (_, _) =>
+        {
+            _hwnd = new WindowInteropHelper(this).Handle;
+            WidgetNative.NoFocus(_hwnd);
+            _hook = WidgetNative.SetWinEventHook(WidgetNative.EventForeground, WidgetNative.EventForeground, IntPtr.Zero, _onForeground, 0, 0, 0);
+        };
+        MouseLeftButtonDown += OnDrag;
+        MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(); };
+        MouseEnter += (_, _) => Look();
+        MouseLeave += (_, _) => Look();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _timer.Stop();
+            if (_hook != IntPtr.Zero) WidgetNative.UnhookWinEvent(_hook);
+            _panel?.Close();
+            _usage.Dispose();
+        };
         _timer.Tick += (_, _) => Refresh();
         Loaded += (_, _) => { Refresh(); _timer.Start(); };
     }
 
+    // ------------------------------------------------------------ desenho
+
     private Border BuildCard()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-
-        // foguete num círculo
-        var badge = new Border
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (key, title, width) in WidgetLayout.Items)
         {
-            Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Margin = new Thickness(2, 0, 10, 0),
-            Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x20)), BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x00)), BorderThickness = new Thickness(1.4),
-            Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x00)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-        };
-        row.Children.Add(badge);
-
-        row.Children.Add(Metric("RAM", _ram));
-        row.Children.Add(Metric("CPU", _cpu));
-        row.Children.Add(Metric("DISCO", _disk));
-        row.Children.Add(Metric("REDE", _netText));
-
-        // ⤢ expande a própria barra (modos do PC e atalhos); ⤡ volta a ficar fina
-        _expandButton = IconButton("\uE740", "Mostrar os modos e os atalhos", ToggleExpand);
-        row.Children.Add(_expandButton);
-        row.Children.Add(IconButton("\uE711", "Esconder o widget", HideWidget));
-
-        var stack = new StackPanel();
-        stack.Children.Add(row);
-        _extra.Visibility = Visibility.Collapsed;
-        _extra.Margin = new Thickness(0, 10, 4, 4);
-        stack.Children.Add(_extra);
-        return new Border
-        {
-            CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x10, 0x10, 0x16)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xC4, 0x00)), BorderThickness = new Thickness(1),
-            Padding = new Thickness(12, 7, 8, 7), Child = stack, Cursor = Cursors.SizeAll,
-        };
-    }
-
-    // ------------------------------------------------------------ parte expandida: modos do PC e atalhos
-
-    private readonly StackPanel _extra = new() { Width = 420 };
-    private readonly TextBlock _modeStatus = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White };
-    private Button? _expandButton;
-    private bool _expanded;
-
-    private void ToggleExpand()
-    {
-        _expanded = !_expanded;
-        if (_expandButton?.Content is TextBlock t) t.Text = _expanded ? "\uE73F" : "\uE740";
-        if (_expandButton is not null) _expandButton.ToolTip = _expanded ? "Recolher" : "Mostrar os modos e os atalhos";
-        if (_expanded) BuildExtra();
-        _extra.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void BuildExtra()
-    {
-        _extra.Children.Clear();
-        _modeStatus.Text = PcModes.Status();
-        _extra.Children.Add(_modeStatus);
-        _extra.Children.Add(new TextBlock { Text = "MODO DO PC", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA3)), Margin = new Thickness(0, 10, 0, 6) });
-        var modes = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4 };
-        foreach (var (mode, glyph, color) in new[]
-        {
-            (PcModes.Mode.Normal, "\uE7E8", Color.FromRgb(0x6C, 0xB6, 0xFF)), (PcModes.Mode.Gamer, "\uE7FC", Color.FromRgb(0xFF, 0xC4, 0x00)),
-            (PcModes.Mode.Turbo, "\uE945", Color.FromRgb(0xFF, 0x8A, 0x00)), (PcModes.Mode.Silencioso, "\uE83F", Color.FromRgb(0x3D, 0xDC, 0x97)),
-        })
-        {
-            var m = mode;
-            var (title, sub) = PcModes.Describe(mode);
-            modes.Children.Add(ModeTile(glyph, color, title, sub, PcModes.Current == mode, async () =>
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Width = width, Height = BarHeight - 2, Background = Brushes.Transparent };
+            if (key == WidgetLayout.Health)
             {
-                _modeStatus.Text = "Aplicando...";
-                await PcModes.ApplyAsync(m);
-                BuildExtra();
-            }));
+                item.Children.Add(new TextBlock { Text = "\uEB52", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 11, Foreground = new SolidColorBrush(Muted), Margin = new Thickness(0, 1, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+                item.Cursor = Cursors.Hand;
+                item.MouseLeftButtonDown += (_, e) => e.Handled = true;
+                item.MouseLeftButtonUp += (_, e) => { e.Handled = true; Open("home"); };
+                System.Windows.Automation.AutomationProperties.SetName(item, "Saúde do PC");
+            }
+            else item.Children.Add(new TextBlock { Text = title, FontSize = 11.5, Foreground = new SolidColorBrush(Muted), Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center });
+            item.Children.Add(key switch { WidgetLayout.Health => _health, WidgetLayout.Ram => _ram, WidgetLayout.Cpu => _cpu, WidgetLayout.Disk => _disk, _ => _netText });
+            _items[key] = item;
+            row.Children.Add(item);
         }
-        _extra.Children.Add(modes);
-        var acts = new System.Windows.Controls.Primitives.UniformGrid { Columns = 6, Margin = new Thickness(0, 6, 0, 0) };
-        // salvar o lance sem sair do jogo (precisa do replay ligado no estúdio)
-        acts.Children.Add(ModeTile("\uE7C8", Color.FromRgb(0xFF, 0xC4, 0x00), "Lance", "", false, async () =>
+        var arrow = new Border { Width = ArrowWidth, Height = BarHeight - 4, CornerRadius = new CornerRadius(5), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = _arrow, ToolTip = "Modos do PC e atalhos (botão direito: opções)" };
+        System.Windows.Automation.AutomationProperties.SetName(arrow, "Abrir o painel do widget");
+        arrow.MouseEnter += (_, _) => arrow.Background = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
+        arrow.MouseLeave += (_, _) => arrow.Background = Brushes.Transparent;
+        arrow.MouseLeftButtonDown += (_, e) => e.Handled = true;   // não começa a arrastar
+        arrow.MouseLeftButtonUp += (_, e) => { e.Handled = true; TogglePanel(); };
+        row.Children.Add(arrow);
+        _card.Child = row;
+        _card.Padding = new Thickness(SidePadding, 0, 2, 0);
+        return _card;
+    }
+
+    /// <summary>Cores e transparência. Na barra de tarefas não há moldura; se ela for clara, entra um fundo escuro para dar leitura.</summary>
+    private void Look()
+    {
+        bool plain = _inBar && !_light;
+        // quase zero, e não transparente: assim o clique ainda é do widget
+        _card.Background = new SolidColorBrush(plain ? Color.FromArgb(0x01, 0, 0, 0) : Color.FromArgb(0xF4, 0x10, 0x10, 0x16));
+        _card.BorderBrush = new SolidColorBrush(plain ? Colors.Transparent : Color.FromArgb(0x48, 0xFF, 0xC4, 0x00));
+        _card.Opacity = IsMouseOver || _menuOpen || _panel is not null ? 1 : Math.Clamp(AppServices.Settings.WidgetOpacity, 0.3, 1);
+        _card.Cursor = Mode == WidgetLayout.Free ? Cursors.SizeAll : Cursors.Arrow;
+        _arrow.Text = _panel is null ? "\uE70E" : "\uE70D";
+    }
+
+    // ------------------------------------------------------------ lugar na tela
+
+    private static string Mode => WidgetLayout.Mode(AppServices.Settings.WidgetMode);
+
+    private bool _inBar;
+
+    private static bool NeverMoved(AppSettings s) => s.WidgetX == -1 && s.WidgetY == -1;
+
+    private void Place()
+    {
+        if (_closed || _dragging || _hwnd == IntPtr.Zero) return;
+        var bar = WidgetNative.FindTaskbar();
+        var barRect = WidgetNative.Rect(bar);
+        var monitor = WidgetNative.MonitorOf(Mode == WidgetLayout.Free || bar == IntPtr.Zero ? _hwnd : bar);
+        if (WidgetNative.Monitor(monitor) is not { } screen) return;
+        if (HiddenByFullscreen(monitor)) { SetShown(false); return; }
+
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double frame = SidePadding + ArrowWidth + 4;   // margens, moldura e setinha
+        var chosen = AppServices.Settings.WidgetItems;
+        IntPtr? order = _menuOpen || IsMouseOver ? null : WidgetNative.TopMost;   // com o menu ou a dica aberta, não passa por cima deles
+
+        if (Mode == WidgetLayout.Taskbar && barRect is { } b && b.Width > b.Height)
         {
-            if (!AppServices.Studio.IsRunning) { _openApp(); MainWindow.Current?.Go("record"); return; }
-            await AppServices.Studio.SaveReplayAsync();
-        }));
-        foreach (var (glyph, text, key, auto) in new[]
+            // barra que se esconde sozinha: o widget se esconde junto
+            if (Math.Min(b.Bottom, screen.Full.Bottom) - Math.Max(b.Top, screen.Full.Top) < b.Height / 2) { SetShown(false); return; }
+            ScanBar(bar);
+            if (_bar is not { } info) return;   // primeira leitura ainda não chegou
+            double want = (frame + WidgetLayout.WidthOf(chosen) + 2 * Gap) * scale;
+            var gap = WidgetLayout.FreeGap(b.Left, info.TrayLeft, info.Buttons, want);
+            double free = (gap.Right - gap.Left) / scale - frame - 2 * Gap;
+            var fit = WidgetLayout.Fit(chosen, free);
+            if (WidgetLayout.WidthOf(fit) <= free)
+            {
+                _inBar = true;
+                var (w, h) = Show(fit, Math.Min(BarHeight, b.Height / scale - 2), scale);
+                WidgetNative.Move(_hwnd, gap.Right - Gap * scale - w, b.Top + (b.Height - h) / 2, order);
+                SetShown(true);
+                return;
+            }
+        }
+
+        _inBar = false;
+        var (width, height) = Show(WidgetLayout.Fit(chosen, double.MaxValue), BarHeight, scale);
+        if (Mode == WidgetLayout.Free)
         {
-            ("\uE945", "Otimizar", "tweaks-all", false), ("\uE7C8", "Gravar", "record", false), ("\uE74D", "Limpar", "cleanup", true),
-            ("\uE72E", "Proteção", "security", false), ("\uE8F2", "Suporte", "support", false),
+            // por cima só da área de trabalho; com outra janela em uso, vai para trás de todas
+            var front = WidgetNative.GetForegroundWindow();
+            order = _menuOpen ? null : WidgetNative.IsDesktop(front) ? WidgetNative.TopMost : _panel is null ? WidgetNative.Bottom : null;
+            var s = AppServices.Settings;
+            (double x, double y) = NeverMoved(s) || WidgetNative.Rect(_hwnd) is not { } now
+                ? WidgetLayout.InCorner(screen.Work, WidgetLayout.BottomRight, width, height, 8 * scale)
+                : WidgetLayout.Inside(screen.Work, now.Left, now.Top, width, height);
+            WidgetNative.Move(_hwnd, x, y, order);
+        }
+        else
+        {
+            // canto escolhido; sem espaço na barra (ou barra em pé), fica logo acima do relógio
+            string corner = Mode == WidgetLayout.Corner ? AppServices.Settings.WidgetCorner : WidgetLayout.BottomRight;
+            var (x, y) = WidgetLayout.InCorner(screen.Work, corner, width, height, 8 * scale);
+            WidgetNative.Move(_hwnd, x, y, order);
+        }
+        SetShown(true);
+    }
+
+    /// <summary>Mostra os itens e devolve o tamanho em pixels de verdade.</summary>
+    private (double Width, double Height) Show(IReadOnlyList<string> items, double height, double scale)
+    {
+        foreach (var (key, element) in _items) element.Visibility = items.Contains(key) ? Visibility.Visible : Visibility.Collapsed;
+        _card.Height = height;
+        _card.Width = SidePadding + WidgetLayout.WidthOf(items) + ArrowWidth + 4;
+        Look();
+        UpdateLayout();
+        return (_card.Width * scale, height * scale);
+    }
+
+    private void SetShown(bool shown)
+    {
+        if (!shown) _panel?.Close();
+        var v = shown ? Visibility.Visible : Visibility.Hidden;
+        if (Visibility != v) Visibility = v;
+        if (shown) Opacity = 1;
+    }
+
+    /// <summary>Tela cheia no monitor do widget. Continua valendo se a pessoa só clicou em outro monitor.</summary>
+    private bool HiddenByFullscreen(IntPtr monitor)
+    {
+        var front = WidgetNative.GetForegroundWindow();
+        if (front != IntPtr.Zero && WidgetNative.MonitorOf(front) == monitor) _fullscreen = WidgetNative.IsFullscreen(front) ? front : IntPtr.Zero;
+        return _fullscreen != IntPtr.Zero && WidgetNative.MonitorOf(_fullscreen) == monitor && WidgetNative.IsFullscreen(_fullscreen);
+    }
+
+    private DateTime _scannedAt;
+
+    private async void ScanBar(IntPtr bar)
+    {
+        if (_scanning || DateTime.UtcNow - _scannedAt < TimeSpan.FromSeconds(4)) return;
+        _scanning = true;
+        try
+        {
+            var read = await Task.Run(() => (Bar: WidgetNative.ReadTaskbar(bar), Light: WidgetNative.LightTaskbar()));
+            bool first = _bar is null;
+            // sem resposta na primeira vez: considera só o relógio, para o widget não ficar sumido
+            _bar = read.Bar ?? _bar ?? (WidgetNative.Rect(bar) is { } r ? (r.Right - r.Width / 4, new List<(double, double)>()) : null);
+            _light = read.Light;
+            if (first && _bar is not null && !_closed) _ = Dispatcher.BeginInvoke(new Action(Place));
+        }
+        finally { _scanning = false; _scannedAt = DateTime.UtcNow; }
+    }
+
+    private void OnDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (Mode != WidgetLayout.Free || e.ButtonState != MouseButtonState.Pressed) return;
+        _panel?.Close();
+        _dragging = true;
+        try { DragMove(); }
+        finally { _dragging = false; }
+        AppServices.Settings.WidgetX = Left;
+        AppServices.Settings.WidgetY = Top;
+        AppServices.Settings.Save();
+    }
+
+    // ------------------------------------------------------------ painel e menu
+
+    /// <summary>Situação do widget, para o registro das fotos automáticas.</summary>
+    internal string Describe() => $"na barra={_inBar}, visível={IsVisible}, lugar={WidgetNative.Rect(_hwnd)}, painel={(_panel is null ? "fechado" : WidgetNative.Rect(new WindowInteropHelper(_panel).Handle)?.ToString())}, barra={WidgetNative.Rect(WidgetNative.FindTaskbar())}, botões={_bar?.Buttons.Count}, relógio={_bar?.TrayLeft}";
+
+    internal void TogglePanel()
+    {
+        if (_panel is not null) { _panel.Close(); return; }
+        if (WidgetNative.Rect(_hwnd) is not { } me || WidgetNative.Monitor(WidgetNative.MonitorOf(_hwnd)) is not { } screen) return;
+        _panel = new WidgetPanel(me, screen.Work, Open);
+        _panel.Closed += (_, _) => { _panel = null; if (!_closed) Look(); };
+        _panel.Show();
+        _panel.Activate();
+        Look();
+    }
+
+    private void Open(string page) => Open(page, false);
+
+    private void Open(string page, bool auto)
+    {
+        _panel?.Close();
+        _openApp();
+        MainWindow.Current?.Go(page, auto);
+    }
+
+    private void ShowMenu()
+    {
+        _panel?.Close();
+        var s = AppServices.Settings;
+        var menu = new ContextMenu { Style = (Style)FindResource("DarkMenu"), Placement = PlacementMode.MousePoint };
+
+        MenuItem Item(ItemsControl parent, string text, Action? click = null, bool on = false)
+        {
+            var item = new MenuItem { Header = text, Style = (Style)FindResource("DarkMenuItem"), IsChecked = on };
+            if (click is not null) item.Click += (_, _) => click();
+            parent.Items.Add(item);
+            return item;
+        }
+        void Set(Action change) { change(); s.Save(); Place(); }
+
+        Item(menu, "Abrir o MB Extreme", _openApp);
+        var place = Item(menu, "Onde fica");
+        Item(place, "Na barra de tarefas", () => Set(() => s.WidgetMode = WidgetLayout.Taskbar), Mode == WidgetLayout.Taskbar);
+        foreach (var (key, title) in new[]
+        {
+            (WidgetLayout.BottomRight, "Fixo no canto inferior direito"), (WidgetLayout.BottomLeft, "Fixo no canto inferior esquerdo"),
+            (WidgetLayout.TopRight, "Fixo no canto superior direito"), (WidgetLayout.TopLeft, "Fixo no canto superior esquerdo"),
         })
+            Item(place, title, () => Set(() => { s.WidgetMode = WidgetLayout.Corner; s.WidgetCorner = key; }), Mode == WidgetLayout.Corner && s.WidgetCorner == key);
+        Item(place, "Solto na área de trabalho (arraste)", () => Set(() =>
         {
-            string k = key; bool a = auto;
-            acts.Children.Add(ModeTile(glyph, Color.FromRgb(0xC9, 0xC9, 0xD1), text, "", false, () => { _openApp(); MainWindow.Current?.Go(k, a); return Task.CompletedTask; }));
+            s.WidgetMode = WidgetLayout.Free;
+            if (!NeverMoved(s)) { Left = s.WidgetX; Top = s.WidgetY; }   // volta para onde a pessoa tinha deixado
+        }), Mode == WidgetLayout.Free);
+
+        var show = Item(menu, "O que mostrar");
+        foreach (var (key, title, _) in WidgetLayout.Items)
+        {
+            MenuItem? item = null;
+            item = Item(show, title, () =>
+            {
+                bool on = s.WidgetItems.Contains(key);
+                if (on && s.WidgetItems.Count == 1) return;   // pelo menos um fica
+                Set(() => s.WidgetItems = on ? s.WidgetItems.Where(k => k != key).ToList() : s.WidgetItems.Append(key).ToList());
+                item!.IsChecked = !on;
+            }, s.WidgetItems.Contains(key));
+            item.StaysOpenOnClick = true;
         }
-        _extra.Children.Add(acts);
-    }
 
-    private static Border ModeTile(string glyph, Color color, string title, string sub, bool on, Func<Task> click)
-    {
-        var st = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        st.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 17, Foreground = new SolidColorBrush(color), HorizontalAlignment = HorizontalAlignment.Center });
-        st.Children.Add(new TextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
-        if (sub.Length > 0) st.Children.Add(new TextBlock { Text = sub, FontSize = 9.5, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA3)), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
-        var b = new Border
-        {
-            CornerRadius = new CornerRadius(10), Padding = new Thickness(6, 8, 6, 8), Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand,
-            Background = new SolidColorBrush(on ? Color.FromArgb(0x40, 0xFF, 0xC4, 0x00) : Color.FromRgb(0x1B, 0x1B, 0x1F)),
-            BorderBrush = new SolidColorBrush(on ? Color.FromRgb(0xFF, 0xC4, 0x00) : Color.FromRgb(0x2A, 0x2A, 0x30)), BorderThickness = new Thickness(1), Child = st,
-        };
-        b.MouseLeftButtonDown += (_, e) => e.Handled = true;   // não começa a arrastar a janela
-        b.MouseLeftButtonUp += async (_, e) => { e.Handled = true; await click(); };
-        return b;
-    }
+        var clear = Item(menu, "Transparência");
+        foreach (var (value, title) in new[] { (1.0, "Nenhuma"), (0.8, "Pouca"), (0.55, "Muita") })
+            Item(clear, title, () => Set(() => s.WidgetOpacity = value), Math.Abs(s.WidgetOpacity - value) < 0.01);
 
-    private static UIElement Metric(string label, TextBlock value)
-    {
-        var panel = new StackPanel { Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(new TextBlock { Text = label, FontSize = 9.5, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA3)) });
-        panel.Children.Add(value);
-        return panel;
-    }
-
-    private Button IconButton(string glyph, string tip, Action click)
-    {
-        var b = new Button
-        {
-            Content = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13 },
-            Width = 30, Height = 30, Margin = new Thickness(2, 0, 0, 0), ToolTip = tip, Cursor = Cursors.Hand,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xC9, 0xD1)), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-        };
-        var t = new ControlTemplate(typeof(Button));
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(presenter);
-        t.VisualTree = border;
-        b.Template = t;
-        b.Click += (_, _) => click();
-        return b;
+        menu.Items.Add(new Separator { Margin = new Thickness(6, 4, 6, 4), Background = (Brush)FindResource("BorderBrush") });
+        Item(menu, "Esconder o widget", HideWidget).ToolTip = "Para voltar: botão direito no ícone do MB ao lado do relógio";
+        menu.Closed += (_, _) => { _menuOpen = false; if (!_closed) Look(); };
+        _menuOpen = true;
+        Activate();   // sem isto o menu não fecha ao clicar fora
+        menu.IsOpen = true;
     }
 
     private void HideWidget()
@@ -198,6 +336,8 @@ public sealed class FloatingWidget : Window
         Close();
     }
 
+    // ------------------------------------------------------------ leituras
+
     private void Refresh()
     {
         try
@@ -206,17 +346,26 @@ public sealed class FloatingWidget : Window
             _ram.Text = mem.TotalBytes > 0 ? $"{100 - mem.FreePercent:0}%" : "—";
             _cpu.Text = _usage.Cpu() is double c ? $"{c:0}%" : "…";
             _disk.Text = _usage.Disk() is double d ? $"{d:0}%" : "…";
-            var net = _net.Sample();
-            _netText.Text = Speed(net.DownloadBytesPerSecond);
-            if (_expanded) _modeStatus.Text = PcModes.Status();
-            if (_expanded) _modeStatus.Text = PcModes.Status();
+            _netText.Text = Speed(_net.Sample().DownloadBytesPerSecond);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* uma leitura falhou: tenta no próximo segundo */ }
+        if (_tick++ % 15 == 0) ShowHealth();
+        Place();
+    }
+
+    private void ShowHealth()
+    {
+        var (score, when) = PcHealth.Last();
+        _health.Text = score?.ToString() ?? "—";
+        _health.Foreground = new SolidColorBrush(score is { } n ? WidgetPanel.HealthColor(n) : Muted);
+        _items[WidgetLayout.Health].ToolTip = score is null ? "Saúde do PC: faça uma análise no Painel para ver a nota"
+            : $"Saúde do PC: {score} de 100, na análise de {when:dd/MM} às {when:HH:mm}. Clique para abrir o Painel.";
     }
 
     private static string Speed(double bytesPerSecond) => bytesPerSecond switch
     {
-        >= 1024 * 1024 => $"{bytesPerSecond / (1024 * 1024):0.0} MB/s",
+        >= 100 * 1024 * 1024 => $"{bytesPerSecond / (1024 * 1024):0} MB/s",
+        >= 1000 * 1024 => $"{bytesPerSecond / (1024 * 1024):0.0} MB/s",
         >= 1024 => $"{bytesPerSecond / 1024:0} KB/s",
         _ => "0 KB/s",
     };

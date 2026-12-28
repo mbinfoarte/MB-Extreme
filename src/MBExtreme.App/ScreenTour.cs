@@ -1,3 +1,4 @@
+using MBExtreme.Core.Settings;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -103,8 +104,37 @@ internal static class ScreenTour
                 host.Content = null;
             }
         }
+        try { await WidgetShotsAsync(folder, Log); }
+        catch (Exception ex) { Log($"widget: erro ({ex.GetType().Name}: {ex.Message})"); }
         Log("Terminou");
         window.Close();
+    }
+
+    /// <summary>O widget em cada lugar, fechado e com o painel, em fotos da tela inteira (mostram se ele encaixou na barra de tarefas).</summary>
+    private static async Task WidgetShotsAsync(string folder, Action<string> log)
+    {
+        var s = AppServices.Settings;
+        var widget = new Widget.FloatingWidget(() => { });
+        widget.Show();
+        foreach (string mode in new[] { WidgetLayout.Taskbar, WidgetLayout.Corner, WidgetLayout.Free })
+        {
+            s.WidgetMode = mode;
+            await Task.Delay(6000);   // lê a barra de tarefas e se encaixa
+            Screen(Path.Combine(folder, $"900-widget-{mode}.png"));
+            widget.TogglePanel();
+            await Task.Delay(1500);
+            Screen(Path.Combine(folder, $"900-widget-{mode}-painel.png"));
+            log($"widget {mode}: {widget.Describe()}");
+            widget.TogglePanel();
+        }
+        widget.Close();
+    }
+
+    private static void Screen(string path)
+    {
+        using var bitmap = new System.Drawing.Bitmap((int)SystemParameters.PrimaryScreenWidth, (int)SystemParameters.PrimaryScreenHeight);
+        using (var g = System.Drawing.Graphics.FromImage(bitmap)) g.CopyFromScreen(0, 0, 0, 0, bitmap.Size);
+        bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private static string Safe(string key) => string.Concat(key.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '_'));

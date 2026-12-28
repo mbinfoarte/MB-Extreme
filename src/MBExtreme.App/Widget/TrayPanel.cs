@@ -30,7 +30,7 @@ public sealed class TrayPanel : Window
     private static TextBlock Big() => new() { Text = "…", FontSize = 17, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center };
 
     /// <param name="go">Abre uma página do programa (chave, iniciar sozinho).</param>
-    public TrayPanel(Action<string, bool> go, Action openApp, Rect? anchor = null)
+    public TrayPanel(Action<string, bool> go, Action openApp)
     {
         _go = go;
         _openApp = openApp;
@@ -50,17 +50,8 @@ public sealed class TrayPanel : Window
         Loaded += (_, _) =>
         {
             var area = SystemParameters.WorkArea;
-            if (anchor is { } a)
-            {
-                // colado à barra flutuante: abre para cima se houver espaço, senão para baixo
-                Left = Math.Clamp(a.Left, area.Left + 8, area.Right - ActualWidth - 8);
-                Top = a.Top - ActualHeight - 8 >= area.Top ? a.Top - ActualHeight - 8 : Math.Min(a.Bottom + 8, area.Bottom - ActualHeight - 8);
-            }
-            else
-            {
-                Left = area.Right - ActualWidth - 12;
-                Top = area.Bottom - ActualHeight - 12;
-            }
+            Left = area.Right - ActualWidth - 12;
+            Top = area.Bottom - ActualHeight - 12;
             _ = RefreshAsync();
             _timer.Start();
         };
@@ -270,7 +261,7 @@ public sealed class TrayPanel : Window
             _status.Text = AppServices.Boost.IsActive ? "Modo jogo ligado" : "Faça uma análise no Painel para ver a nota";
             return;
         }
-        int score = Math.Clamp(100 - last.Critical * 25 - last.Problems * 12 - last.Warnings * 5, 0, 100);
+        int score = PcHealth.Last().Score ?? HealthScore.Of(last);
         _score.Text = score.ToString();
         _score.Foreground = new SolidColorBrush(HealthScore.Level(score) switch { 2 => Green, 1 => Yellow, _ => Color.FromRgb(0xFF, 0x8A, 0x8A) });
         _status.Text = AppServices.Boost.IsActive ? "Modo jogo ligado · " + HealthScore.Headline(score) : HealthScore.Headline(score);

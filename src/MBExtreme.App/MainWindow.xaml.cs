@@ -119,13 +119,10 @@ public partial class MainWindow : Window
     private Widget.TrayPanel? _panel;
 
     /// <summary>Abre (ou fecha) o painel MB ao lado do relógio.</summary>
-    internal void ShowTrayPanel() => ShowTrayPanel(null);
-
-    /// <summary>Abre o Painel MB; com <paramref name="anchor"/> (a barra flutuante), aparece colado a ela.</summary>
-    internal void ShowTrayPanel(Rect? anchor)
+    internal void ShowTrayPanel()
     {
         if (_panel is not null) { _panel.Close(); return; }
-        _panel = new Widget.TrayPanel((key, auto) => { ShowFromTray(); Go(key, auto); }, ShowFromTray, anchor);
+        _panel = new Widget.TrayPanel((key, auto) => { ShowFromTray(); Go(key, auto); }, ShowFromTray);
         _panel.Closed += (_, _) => _panel = null;
         _panel.Show();
         _panel.Activate();
@@ -223,7 +220,7 @@ public partial class MainWindow : Window
     private void ShowWidget()
     {
         if (_widget is not null) { _widget.Activate(); return; }
-        _widget = new Widget.FloatingWidget(ShowFromTray, ShowTrayPanel);
+        _widget = new Widget.FloatingWidget(ShowFromTray);
         _widget.Closed += (_, _) => _widget = null;
         _widget.Show();
     }

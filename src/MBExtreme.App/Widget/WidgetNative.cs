@@ -75,6 +75,9 @@ internal static class WidgetNative
         return Rect(hwnd) is { } r && Monitor(MonitorOf(hwnd)) is { } m && WidgetLayout.Covers(r, m.Full);
     }
 
+    /// <summary>Por que a última leitura da barra falhou (para o registro das fotos automáticas).</summary>
+    internal static string? LastError { get; private set; }
+
     /// <summary>Começo da área do relógio e os botões da barra de tarefas. Só leitura; roda fora da tela principal do programa.</summary>
     internal static (double TrayLeft, List<(double Left, double Right)> Buttons)? ReadTaskbar(IntPtr bar)
     {
@@ -83,6 +86,8 @@ internal static class WidgetNative
         var buttons = new List<(double Left, double Right)>();
         try
         {
+            // fora do cache: pego dentro dele, o elemento vem sem ligação com a janela e a busca dá erro
+            var root = AutomationElement.FromHandle(bar);
             var cache = new CacheRequest { AutomationElementMode = AutomationElementMode.None };
             cache.Add(AutomationElement.BoundingRectangleProperty);
             cache.Add(AutomationElement.ClassNameProperty);
@@ -91,7 +96,7 @@ internal static class WidgetNative
                 var what = new OrCondition(
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
-                foreach (AutomationElement e in AutomationElement.FromHandle(bar).FindAll(TreeScope.Descendants, what))
+                foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, what))
                 {
                     var r = e.Cached.BoundingRectangle;
                     if (r.IsEmpty || r.Width <= 0 || double.IsInfinity(r.Width) || r.Width > b.Width / 2) continue;
@@ -100,8 +105,13 @@ internal static class WidgetNative
                 }
             }
         }
-        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or ExternalException or ArgumentException or TimeoutException or UnauthorizedAccessException) { return null; }
-        return (tray, buttons);
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or ExternalException or ArgumentException or TimeoutException or UnauthorizedAccessException)
+        {
+            LastError = $"{ex.GetType().Name}: {ex.Message}";
+            return null;
+        }
+        LastError = buttons.Count == 0 ? "nenhum botão encontrado" : null;
+        return buttons.Count == 0 ? null : (tray, buttons);   // toda barra tem pelo menos o Iniciar: vazio é leitura que falhou
     }
 
     internal static bool LightTaskbar()

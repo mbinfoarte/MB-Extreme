@@ -153,16 +153,21 @@ public sealed class FloatingWidget : Window
             // barra que se esconde sozinha: o widget se esconde junto
             if (Math.Min(b.Bottom, screen.Full.Bottom) - Math.Max(b.Top, screen.Full.Top) < b.Height / 2) { SetShown(false); return; }
             ScanBar(bar);
-            if (_bar is not { } info) return;   // primeira leitura ainda não chegou
+            if (_bar is null && _barFailures == 0) return;   // primeira leitura ainda não chegou
+        }
+
+        // sem saber onde estão os botões, não arrisca cobrir nenhum: vai para cima do relógio
+        if (Mode == WidgetLayout.Taskbar && barRect is { } r && r.Width > r.Height && _bar is { } info)
+        {
             double want = (frame + WidgetLayout.WidthOf(chosen) + 2 * Gap) * scale;
-            var gap = WidgetLayout.FreeGap(b.Left, info.TrayLeft, info.Buttons, want);
+            var gap = WidgetLayout.FreeGap(r.Left, info.TrayLeft, info.Buttons, want);
             double free = (gap.Right - gap.Left) / scale - frame - 2 * Gap;
             var fit = WidgetLayout.Fit(chosen, free);
             if (WidgetLayout.WidthOf(fit) <= free)
             {
                 _inBar = true;
-                var (w, h) = Show(fit, Math.Min(BarHeight, b.Height / scale - 2), scale);
-                WidgetNative.Move(_hwnd, gap.Right - Gap * scale - w, b.Top + (b.Height - h) / 2, order);
+                var (w, h) = Show(fit, Math.Min(BarHeight, r.Height / scale - 2), scale);
+                WidgetNative.Move(_hwnd, gap.Right - Gap * scale - w, r.Top + (r.Height - h) / 2, order);
                 SetShown(true);
                 return;
             }
@@ -219,6 +224,7 @@ public sealed class FloatingWidget : Window
     }
 
     private DateTime _scannedAt;
+    private int _barFailures;
 
     private async void ScanBar(IntPtr bar)
     {
@@ -228,10 +234,10 @@ public sealed class FloatingWidget : Window
         {
             var read = await Task.Run(() => (Bar: WidgetNative.ReadTaskbar(bar), Light: WidgetNative.LightTaskbar()));
             bool first = _bar is null;
-            // sem resposta na primeira vez: considera só o relógio, para o widget não ficar sumido
-            _bar = read.Bar ?? _bar ?? (WidgetNative.Rect(bar) is { } r ? (r.Right - r.Width / 4, new List<(double, double)>()) : null);
+            _barFailures = read.Bar is null ? _barFailures + 1 : 0;
+            if (read.Bar is not null || _barFailures >= 3) _bar = read.Bar;   // uma falha passageira não tira o widget do lugar
             _light = read.Light;
-            if (first && _bar is not null && !_closed) _ = Dispatcher.BeginInvoke(new Action(Place));
+            if ((first || _bar is null) && !_closed) _ = Dispatcher.BeginInvoke(new Action(Place));
         }
         finally { _scanning = false; _scannedAt = DateTime.UtcNow; }
     }
@@ -251,7 +257,7 @@ public sealed class FloatingWidget : Window
     // ------------------------------------------------------------ painel e menu
 
     /// <summary>Situação do widget, para o registro das fotos automáticas.</summary>
-    internal string Describe() => $"na barra={_inBar}, visível={IsVisible}, lugar={WidgetNative.Rect(_hwnd)}, painel={(_panel is null ? "fechado" : WidgetNative.Rect(new WindowInteropHelper(_panel).Handle)?.ToString())}, barra={WidgetNative.Rect(WidgetNative.FindTaskbar())}, botões={_bar?.Buttons.Count}, relógio={_bar?.TrayLeft}";
+    internal string Describe() => $"na barra={_inBar}, visível={IsVisible}, lugar={WidgetNative.Rect(_hwnd)}, painel={(_panel is null ? "fechado" : WidgetNative.Rect(new WindowInteropHelper(_panel).Handle)?.ToString())}, barra={WidgetNative.Rect(WidgetNative.FindTaskbar())}, botões={_bar?.Buttons.Count}, relógio={_bar?.TrayLeft}, falhas={_barFailures} {WidgetNative.LastError}";
 
     internal void TogglePanel()
     {

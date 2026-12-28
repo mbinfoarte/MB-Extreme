@@ -50,6 +50,20 @@ public class WidgetTests
     }
 
     [Fact]
+    public void Barra_DoWindows11_NaoCobreIconesNemRelogio()
+    {
+        // medidas da foto do Windows de teste: tela de 1024, Iniciar em 250, último ícone até 730, relógio em 790
+        var buttons = new[] { (250d, 280d), (290d, 510d), (515d, 555d), (690d, 730d) };
+        var all = new[] { "saude", "ram", "cpu", "rede" };
+        var gap = WidgetLayout.FreeGap(0, 790, buttons, 336);
+        var fit = WidgetLayout.Fit(all, gap.Right - gap.Left - 48);
+        double width = WidgetLayout.WidthOf(fit) + 36, left = gap.Right - 6 - width;
+        Assert.True(left >= gap.Left);
+        Assert.DoesNotContain(buttons, b => left < b.Item2 && left + width > b.Item1);
+        Assert.Equal(new[] { "saude", "ram", "cpu" }, fit);
+    }
+
+    [Fact]
     public void Itens_SaemDoFim_QuandoFaltaEspaco()
     {
         var all = WidgetLayout.Items.Select(i => i.Key).ToList();

@@ -251,7 +251,7 @@ public sealed class PadCalibrationPage : ToolPageBase
         sticks.Children.Add(new StackPanel { Children = { UiTree.Free(_right), UiTree.Free(_rightValues) } });
         _centerPanel.Children.Add(Title(_mode == 0 ? "CALIBRAÇÃO" : "ENTRADA AO VIVO"));
         _centerPanel.Children.Add(UiTree.Free(_statusLine));
-        _centerPanel.Children.Add(sticks);
+        _centerPanel.Children.Add(new Viewbox { Child = sticks, StretchDirection = StretchDirection.DownOnly }); // em janela pequena os círculos encolhem em vez de cortar
         _centerPanel.Children.Add(UiTree.Free(_stepProgress));
         if (_mode == 1)
         {
@@ -265,7 +265,7 @@ public sealed class PadCalibrationPage : ToolPageBase
             _centerPanel.Children.Add(triggers);
             _centerPanel.Children.Add(UiTree.Free(_imu));
         }
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };
         if (_mode == 0) buttons.Children.Add(UiTree.Free(_primary));
         buttons.Children.Add(UiTree.Free(_save));
         _centerPanel.Children.Add(buttons);

@@ -130,7 +130,7 @@ internal sealed class PadPerfPage : UserControl
         {
             LevelTile(CompetitiveLevel.Basico, "Básico", "100% seguro"),
             LevelTile(CompetitiveLevel.Avancado, "Avançado", "Recomendado"),
-            LevelTile(CompetitiveLevel.Extreme, "Extreme", "Máximo, com 1000 Hz no controle"),
+            LevelTile(CompetitiveLevel.Extreme, "Extreme", "Máximo, para competir"),
         });
         RenderResults();
     }

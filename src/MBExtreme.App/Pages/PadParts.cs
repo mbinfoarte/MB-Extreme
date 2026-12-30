@@ -136,7 +136,7 @@ internal static class PadParts
 
     public static Border Pill(string text, string brush = "TextBrush") => new()
     {
-        BorderBrush = PadUi.Res(brush == "TextBrush" ? "BorderBrush" : brush), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(999), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(8, 0, 0, 0),
+        BorderBrush = PadUi.Res(brush == "TextBrush" ? "BorderBrush" : brush), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), Padding = new Thickness(11, 4, 11, 4), Margin = new Thickness(8, 0, 0, 0),
         Child = new TextBlock { Text = text, FontSize = 12.5, Foreground = PadUi.Res(brush) },
     };
 

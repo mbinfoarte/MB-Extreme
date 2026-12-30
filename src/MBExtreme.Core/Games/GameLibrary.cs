@@ -3,14 +3,17 @@ using System.Text.Json;
 
 namespace MBExtreme.Core.Games;
 
-public enum GameLauncher { Steam, Epic, Gog, Manual }
+/// <summary>De onde veio o jogo. Pc = achado no computador, sem loja conhecida. (Novos no fim: o número é gravado em games.json.)</summary>
+public enum GameLauncher { Steam, Epic, Gog, Manual, Ea, Ubisoft, BattleNet, Riot, Xbox, MicrosoftStore, Pc }
 
 /// <summary>Um jogo encontrado no PC. <see cref="ExeName"/> é o nome do processo (ex.: cs2.exe), usado para vigiar e priorizar.</summary>
-public sealed record InstalledGame(string Id, string Name, GameLauncher Launcher, string InstallPath, string? ExeName, string? LaunchTarget, string? SteamAppId = null)
+public sealed record InstalledGame(string Id, string Name, GameLauncher Launcher, string InstallPath, string? ExeName, string? LaunchTarget, string? SteamAppId = null, string? LaunchArguments = null)
 {
     public string LauncherName => Launcher switch
     {
-        GameLauncher.Steam => "Steam", GameLauncher.Epic => "Epic Games", GameLauncher.Gog => "GOG", _ => "Adicionado por você",
+        GameLauncher.Steam => "Steam", GameLauncher.Epic => "Epic Games", GameLauncher.Gog => "GOG",
+        GameLauncher.Ea => "EA", GameLauncher.Ubisoft => "Ubisoft", GameLauncher.BattleNet => "Battle.net", GameLauncher.Riot => "Riot",
+        GameLauncher.Xbox => "Xbox", GameLauncher.MicrosoftStore => "Microsoft Store", GameLauncher.Pc => "No PC", _ => "Adicionado por você",
     };
 }
 
@@ -144,7 +147,7 @@ public static class ExeGuesser
     private static readonly string[] Ignored =
     {
         "unins", "setup", "install", "crash", "report", "redist", "vcredist", "dxsetup", "dotnet", "launcher_helper",
-        "eac", "easyanticheat", "battleye", "beclient", "cefprocess", "helper", "updater", "uninstall", "webhelper", "ue4prereq", "prereq", "dxwebsetup",
+        "eac", "easyanticheat", "battleye", "beclient", "cefprocess", "helper", "updater", "uninstall", "webhelper", "ue4prereq", "prereq", "dxwebsetup", "anticheat", "gamelaunchhelper", "bootstrapper",
     };
 
     /// <summary>Nome do arquivo de um caminho com "\\" ou "/" (independe do sistema onde roda).</summary>
@@ -160,7 +163,8 @@ public static class ExeGuesser
         var best = candidates
             .Where(c => IsValidExeName(FileNameOf(c.Path)))
             .Where(c => !Ignored.Any(w => c.Path.Contains(w, StringComparison.OrdinalIgnoreCase)))
-            .OrderByDescending(c => c.Size)
+            .OrderByDescending(c => GameTitles.Find(null, FileNameOf(c.Path)) is not null)   // executável conhecido do banco vale mais que o tamanho
+            .ThenByDescending(c => c.Size)
             .FirstOrDefault();
         return best.Path is null ? null : FileNameOf(best.Path);
     }
@@ -214,6 +218,12 @@ public sealed class GameSettings
     /// <summary>O perfil automático está ligado agora (o jogo está aberto); se o PC desligar no meio, é desfeito na próxima abertura.</summary>
     public bool SessionActive { get; set; }
 
+    /// <summary>A pessoa clicou em Desfazer: o programa não prepara este jogo sozinho de novo.</summary>
+    public bool NoAuto { get; set; }
+
+    /// <summary>Última vez que a capa foi procurada na internet sem achar (tenta de novo depois de uma semana).</summary>
+    public DateTime? CoverTriedAt { get; set; }
+
     /// <summary>Chave do perfil de título (eafc, cod, valorant...) aplicado.</summary>
     public string? TitleKey { get; set; }
 }
@@ -235,6 +245,10 @@ public sealed class GameLibraryStore
     {
         public Dictionary<string, GameSettings> Settings { get; set; } = new();
         public List<ManualGame> Manual { get; set; } = new();
+        public List<InstalledGame> Found { get; set; } = new();
+        public List<InstalledGame> Doubts { get; set; } = new();
+        public Dictionary<string, bool> Answers { get; set; } = new();
+        public DateTime? ScannedAt { get; set; }
     }
 
     public GameLibraryStore(string? path = null)
@@ -336,7 +350,8 @@ public sealed class GameLibraryStore
     {
         lock (_lock)
         {
-            if (_data.Manual.Any(m => m.ExePath.Equals(exePath, StringComparison.OrdinalIgnoreCase))) return;
+            _data.Answers.Remove(ManualId(exePath));   // adicionou de novo um que tinha tirado
+            if (_data.Manual.Any(m => m.ExePath.Equals(exePath, StringComparison.OrdinalIgnoreCase))) { Save(); return; }
             _data.Manual.Add(new ManualGame { Name = name, ExePath = exePath });
             Save();
         }
@@ -347,6 +362,52 @@ public sealed class GameLibraryStore
         lock (_lock)
         {
             if (_data.Manual.RemoveAll(m => m.ExePath.Equals(exePath, StringComparison.OrdinalIgnoreCase)) > 0) Save();
+        }
+    }
+
+    // ------------------------------------------------------------ resultado da procura (a tela abre na hora com ele)
+
+    /// <summary>Jogos da última procura.</summary>
+    public IReadOnlyList<InstalledGame> Found()
+    {
+        lock (_lock) return _data.Found.ToList();
+    }
+
+    /// <summary>Itens da última procura que ainda esperam "É jogo" ou "Não é".</summary>
+    public IReadOnlyList<InstalledGame> Doubts()
+    {
+        lock (_lock) return _data.Doubts.Where(d => !_data.Answers.ContainsKey(d.Id)).ToList();
+    }
+
+    public DateTime? ScannedAt { get { lock (_lock) return _data.ScannedAt; } }
+
+    /// <summary>Guarda a procura aplicando as respostas já dadas. Devolve só os jogos que não estavam na lista antes.</summary>
+    public IReadOnlyList<InstalledGame> SaveScan(IReadOnlyList<GameCandidate> found, DateTime now)
+    {
+        lock (_lock)
+        {
+            var before = _data.Found.Select(g => g.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var games = found.Where(c => _data.Answers.TryGetValue(c.Game.Id, out bool yes) ? yes : c.Sure).Select(c => c.Game)
+                .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            _data.Found = games;
+            _data.Doubts = found.Where(c => !c.Sure).Select(c => c.Game).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            _data.ScannedAt = now;
+            Save();
+            return games.Where(g => !before.Contains(g.Id)).ToList();
+        }
+    }
+
+    /// <summary>"É jogo" / "Não é": pergunta uma vez só e lembra. Vale também para tirar da lista um item que não é jogo.</summary>
+    public void Answer(string id, bool isGame)
+    {
+        lock (_lock)
+        {
+            _data.Answers[id] = isGame;
+            if (!isGame) _data.Found.RemoveAll(g => g.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            else if (_data.Doubts.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) is { } d
+                     && !_data.Found.Any(g => g.Id.Equals(id, StringComparison.OrdinalIgnoreCase)))
+                _data.Found = _data.Found.Append(d).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            Save();
         }
     }
 

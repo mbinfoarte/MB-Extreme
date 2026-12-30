@@ -159,7 +159,7 @@ public static class GameWindow
             return (steamExe, $"-applaunch {id} {args}", "");
         if (game.Launcher == GameLauncher.Manual && game.LaunchTarget is { } target && File.Exists(target))
             return (target, args, Path.GetDirectoryName(target) ?? "");
-        if (exePath is { Length: > 0 } && File.Exists(exePath) && game.Launcher == GameLauncher.Gog)
+        if (exePath is { Length: > 0 } && File.Exists(exePath) && game.Launcher is (GameLauncher.Gog or GameLauncher.Pc))
             return (exePath, args, Path.GetDirectoryName(exePath) ?? "");
         return null;   // Epic e outros: as opções não passam pelo inicializador da loja
     }

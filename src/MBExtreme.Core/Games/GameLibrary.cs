@@ -224,6 +224,10 @@ public sealed class GameSettings
     /// <summary>Última vez que a capa foi procurada na internet sem achar (tenta de novo depois de uma semana).</summary>
     public DateTime? CoverTriedAt { get; set; }
 
+    /// <summary>FPS médio medido neste PC com o DLSS 5 desligado e ligado (null = ainda não medido).</summary>
+    public double? Dlss5OffFps { get; set; }
+    public double? Dlss5OnFps { get; set; }
+
     /// <summary>Chave do perfil de título (eafc, cod, valorant...) aplicado.</summary>
     public string? TitleKey { get; set; }
 }

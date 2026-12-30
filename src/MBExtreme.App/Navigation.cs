@@ -208,13 +208,8 @@ internal static class NavigationMap
         ["programs"] = new[] { ("Instalar", "programs-install"), ("Atualizar", "programs-installed"), ("Desinstalador", "uninstaller"), ("Aplicativos do Windows", "debloat") },
         ["hub-control"] = new[]
         {
-            ("Meu controle", "mbc-overview"), ("Calibrador", "padcalib"), ("Emulação", "mbc-emu"), ("Teclado e mouse", "mbc-kbm"),
-            ("Mira do mouse", "mouse-aim"), ("Luz, gatilhos e vibração", "mbc-light"), ("Ajustes finos", "mbc-tune"),
-            ("Desempenho e latência", "mbc-perf"),
-        },
-        ["mbc-perf"] = new[]
-        {
-            ("Analisador", "pad-analyzer"), ("Portas USB", "usb-ports"), ("Controle competitivo", "pad-competitive"), ("Overclock 1000 Hz", "pad-overclock"),
+            // na ordem do uso, escolhida pelo dono; o resto do Controle fica recuado no menu lateral (PadSections)
+            ("Meu controle", "mbc-overview"), ("Emulação", "mbc-emu"), ("Calibrador", "padcalib"), ("Luz", "mbc-light"), ("Ajustes finos", "mbc-tune"),
         },
         ["hub-meupc"] = new[] { ("Resumo do PC", "sysinfo"), ("Componentes", "hardware"), ("Monitor e Hz", "monitor-hz"), ("Windows", "win11") },
         ["hub-perif"] = new[]
@@ -256,8 +251,8 @@ internal static class NavigationMap
     public static IReadOnlyDictionary<string, (string Icon, string Hint)> TabInfo { get; } = new Dictionary<string, (string, string)>
     {
         ["programs-install"] = ("\uE896", "kits e programas"), ["programs-installed"] = ("\uE777", "versões novas"), ["uninstaller"] = ("\uE74D", "remover e limpar restos"), ["debloat"] = ("\uE71D", "apps que vêm no Windows"),
-        ["mbc-overview"] = ("\uE7FC", "bateria, firmware e perfil"), ["padcalib"] = ("\uE9D9", "analógicos e gatilhos"), ["mbc-emu"] = ("\uE7FC", "Xbox, PS4 e PS5 virtuais"), ["mbc-kbm"] = ("\uE765", "jogar no teclado e mouse"),
-        ["mouse-aim"] = ("\uE765", "sensibilidade e curva"), ["mbc-light"] = ("\uE945", "LED, gatilhos e rumble"), ["mbc-tune"] = ("\uE713", "zona morta e resposta"),
+        ["mbc-overview"] = ("\uE7FC", "bateria e PC pronto"), ["padcalib"] = ("\uE9D9", "analógicos e gatilhos"), ["mbc-emu"] = ("\uE7FC", "Xbox, PS4 e PS5"), ["mbc-kbm"] = ("\uE765", "jogar no teclado e mouse"),
+        ["mouse-aim"] = ("\uE765", "sensibilidade e curva"), ["mbc-light"] = ("\uE945", "LED e vibração"), ["mbc-tune"] = ("\uE713", "mira, botões e jogo"),
         ["mbc-perf"] = ("\uE9D9", "latência, USB e 1000 Hz"), ["pad-analyzer"] = ("\uE9D9", "cabo × Bluetooth"), ["usb-ports"] = ("\uE88E", "a melhor porta"),
         ["pad-competitive"] = ("\uE945", "futebol e corrida"), ["pad-overclock"] = ("\uE7FC", "DualSense e DS4"),
         ["sysinfo"] = ("\uE7F8", "peças e Windows"), ["hardware"] = ("\uE950", "CPU, GPU, RAM e discos"), ["monitor-hz"] = ("\uE7F4", "taxa de atualização"), ["win11"] = ("\uE7F8", "versão e requisitos"),
@@ -290,8 +285,18 @@ internal static class NavigationMap
     /// <summary>Telas que viraram parte de outra: a chave antiga (busca, Painel, atalhos) abre a tela nova.</summary>
     public static IReadOnlyDictionary<string, string> MovedTo { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["bottleneck"] = "gamefps", ["fps"] = "gamefps",
+        ["pad-competitive"] = "mbc-perf", ["usb-ports"] = "mbc-perf", ["bottleneck"] = "gamefps", ["fps"] = "gamefps",
     };
+
+    /// <summary>Telas do Controle que ficam recuadas logo abaixo dele no menu lateral (em ordem alfabética).</summary>
+    public static IReadOnlyList<(string Key, string Title)> PadSections { get; } = new[]
+    {
+        ("mbc-perf", "Desempenho e latência"), ("mouse-aim", "Mira do mouse"), ("mbc-kbm", "Teclado e mouse"),
+    };
+
+    /// <summary>Item recuado do Controle que representa a tela (as ferramentas abertas de dentro de Desempenho acendem ele). Null = nenhum.</summary>
+    public static string? PadSectionOf(string pageKey) =>
+        PadSections.Any(s => s.Key == pageKey) ? pageKey : pageKey is "pad-analyzer" or "pad-overclock" ? "mbc-perf" : null;
 
     /// <summary>Ferramentas que abrem de dentro de Biblioteca de Jogos › Ajustes (em ordem alfabética, com o texto do botão).</summary>
     public static IReadOnlyList<(string Key, string Title, string Hint)> GameTools { get; } = new[]
@@ -334,6 +339,7 @@ internal static class NavigationMap
         if (NetCenterSections.ContainsKey(pageKey)) return "netcenter";
         if (GameTools.Any(t => t.Key == pageKey)) return "hub-games";
         if (MovedTo.TryGetValue(pageKey, out string? moved)) pageKey = moved;
+        if (PadSectionOf(pageKey) is not null || pageKey is "pad-profiles" or "pad-info" or "pad-drivers") return "hub-control";
         return HubPath(pageKey).FirstOrDefault(items.Contains);
     }
 

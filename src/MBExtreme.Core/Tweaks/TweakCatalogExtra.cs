@@ -234,6 +234,22 @@ public static class TweakCatalogExtra
             RequiresRestart = true, Badge = New,
         };
 
+        foreach (var (id, name, what, use) in new (string, string, string, Func<Hardware.UsbUse, bool>)[]
+        {
+            (Gamepads.PerfPlan.KeyboardPower, "Teclado USB sem economia de energia", "o teclado", u => u == Hardware.UsbUse.Keyboard),
+            (Gamepads.PerfPlan.MousePower, "Mouse USB sem economia de energia", "o mouse", u => u == Hardware.UsbUse.Mouse),
+            (Gamepads.PerfPlan.UsbRestPower, "Outros aparelhos USB sem economia de energia", "os outros aparelhos USB ligados agora (áudio, webcam, captura e afins)", Gamepads.PerfUsb.IsRest),
+        })
+            yield return new TargetedRegistryTweak(store, id, TweakCategory.Peripherals, TweakRisk.Low, name,
+                "Impede o Windows de pôr " + what + " para dormir.",
+                Hklm, () => DeviceRegistry.UsbPowerTargets(Gamepads.PerfUsb.Connected(use)))
+            {
+                Effect = "Sem o atraso de \"acordar\" depois de um tempo parado.",
+                Warning = "Notebook na bateria gasta um pouco mais. Vale ao religar o aparelho ou reiniciar.",
+                Details = "Os mesmos valores de energia do ajuste de USB e controle, só nos aparelhos deste tipo que estão ligados agora.",
+                RequiresRestart = true, Badge = New,
+            };
+
         yield return new Gamepads.DisableDevicesTweak(store, Gamepads.PadCompetitive.InternalBluetoothOff, TweakCategory.Peripherals, TweakRisk.Low,
             "Desligar o Bluetooth interno quando há adaptador USB",
             "Com dois adaptadores Bluetooth, o Windows pode usar o interno (mais fraco). Desliga o interno e deixa só o adaptador USB.",

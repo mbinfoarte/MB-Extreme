@@ -142,16 +142,16 @@ public static class PadAnalyzer
             if (context.WifiOn24GHz)
                 tips.Add("O Wi-Fi está em 2,4 GHz, a mesma faixa do Bluetooth. Ligue na rede de 5 GHz do roteador se puder.");
             if (context.BluetoothRadios > 1)
-                tips.Add("Há mais de um adaptador Bluetooth no PC. Desligue o interno para o controle usar só o adaptador novo (Controle competitivo › Avançado).");
+                tips.Add("Há mais de um adaptador Bluetooth no PC. Desligue o interno para o controle usar só o adaptador novo (Desempenho e latência › Avançado).");
             if (report.Spikes > 0)
                 tips.Add("Deixe o adaptador à vista do controle, com um cabo extensor, longe de portas USB 3.0 em uso e do roteador.");
         }
         else
         {
-            if (context.BehindHub) tips.Add("O controle está ligado num hub ou na frente do gabinete. Use uma porta traseira, direto na placa-mãe (veja a aba Portas USB).");
+            if (context.BehindHub) tips.Add("O controle está ligado num hub ou na frente do gabinete. Use uma porta traseira, direto na placa-mãe (veja em Desempenho e latência).");
             if (report.RateHz < 300) tips.Add("Pelo cabo, o DualSense e o DualShock 4 ficam em 250 Hz de fábrica. A aba Overclock 1000 Hz leva para 1000 Hz.");
         }
-        if (context.UsbSuspendOn) tips.Add("O Windows ainda pode pôr o USB para dormir. Aplique o Controle competitivo (Básico) para desligar isso.");
+        if (context.UsbSuspendOn) tips.Add("O Windows ainda pode pôr o USB para dormir. Aplique o nível Básico em Desempenho e latência para desligar isso.");
         if (report.Lost > 0) tips.Add($"{report.Lost} pacotes não chegaram. Troque de porta ou de cabo e meça de novo.");
         return tips;
     }

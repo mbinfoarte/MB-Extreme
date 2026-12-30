@@ -72,7 +72,7 @@ public class BibliotecaAbasTests
         // as telas que se juntaram e as que abrem de dentro de Ajustes continuam acendendo a Biblioteca no menu
         foreach (string key in new[] { "gamelibrary", "bottleneck", "fps", "gameadvisor", "gamesettings", "latency" })
             Assert.Equal("hub-games", MBExtreme.UI.NavigationMap.SideKeyOf(key));
-        Assert.All(MBExtreme.UI.NavigationMap.MovedTo.Values, to => Assert.NotEmpty(MBExtreme.UI.NavigationMap.HubPath(to)));
+        Assert.All(MBExtreme.UI.NavigationMap.MovedTo.Values, to => Assert.NotNull(MBExtreme.UI.NavigationMap.SideKeyOf(to)));
         Assert.All(nav["hub-games"], t => Assert.InRange(MBExtreme.UI.NavigationMap.TabInfo[t.Key].Item2.Length, 3, 32));
         var pt = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
         var tools = MBExtreme.UI.NavigationMap.GameTools.Select(t => t.Title).ToList();

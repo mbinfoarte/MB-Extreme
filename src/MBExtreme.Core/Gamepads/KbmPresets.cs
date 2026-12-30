@@ -23,8 +23,12 @@ public sealed record KbmPreset(
         s.AntiDeadzone = AntiDeadzone;
         s.Smoothing = Smoothing;
         s.Curve = Curve;
+        s.Preset = Name;
         s.Bindings = new Dictionary<string, string>(Bindings, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>É o perfil escolhido, mesmo com a mira ou as teclas mexidas depois.</summary>
+    public bool IsChosen(KbmSettings s) => s.Preset == Name || Matches(s);
 
     /// <summary>Os ajustes de agora são iguais a este perfil?</summary>
     public bool Matches(KbmSettings s) =>

@@ -44,6 +44,13 @@ public sealed class AppSettings
     public int PadOverclockHz { get; set; } = MBExtreme.Core.Gamepads.PadOverclock.TargetHz;
     public Dictionary<string, double> PadOverclockMeasured { get; set; } = new();
     /// <summary>Medições do Analisador (chave: "PID|Usb" ou "PID|Bluetooth"), para comparar cabo e Bluetooth em dias diferentes.</summary>
+    /// <summary>Resposta medida do mouse e do teclado (ms), em Desempenho e latência. Null = não medida.</summary>
+    public double? MouseResponseMs { get; set; }
+    /// <summary>Mira do mouse: jogo, DPI (0 = não sei) e centímetros de mouse para uma volta.</summary>
+    public string AimGame { get; set; } = "";
+    public int AimDpi { get; set; } = 800;
+    public double AimCm { get; set; } = 32;
+    public double? KeyboardResponseMs { get; set; }
     public Dictionary<string, PadMeasureRecord> PadMeasurements { get; set; } = new();
     /// <summary>Avaliação do programa: primeiro uso com a conta, "agora não" até quando, e se já respondeu.</summary>
     /// <summary>Já houve uma melhoria que deu certo (limpeza, ajuste, reparo...): pode pedir a avaliação.</summary>

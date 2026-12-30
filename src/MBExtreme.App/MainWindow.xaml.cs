@@ -295,6 +295,8 @@ public partial class MainWindow : Window
         foreach (var radio in NavRadios())
             radio.IsChecked = (string?)radio.Tag == sideKey;
         SyncMenu(sideKey, key);
+        string? padSection = NavigationMap.PadSectionOf(key);
+        foreach (var (k, radio) in _padSections) radio.IsChecked = k == padSection;
         _suppressNav = false;
 
         // ferramenta de rede: abre a Central de Rede na seção dela
@@ -356,6 +358,7 @@ public partial class MainWindow : Window
             {
                 AddNavItem(items, item.Key, item.Title, item.Icon);
                 if (item.Key == "netcenter") items.Children.Add(NetSections());
+                if (item.Key == "hub-control") items.Children.Add(PadSectionsPanel());
             }
             NavPanel.Children.Add(items);
             _areas[area] = (AddRail(area == NavigationMap.Areas[^1] ? RailBottom : RailPanel, area.Short, area.Icon, area.Title, () => OpenArea(a)), items);
@@ -389,6 +392,28 @@ public partial class MainWindow : Window
             panel.Children.Add(radio);
         }
         PaintNetLocks();
+        return panel;
+    }
+
+    private readonly Dictionary<string, RadioButton> _padSections = new();
+
+    /// <summary>As telas do Controle que ficam recuadas logo abaixo dele na coluna.</summary>
+    private StackPanel PadSectionsPanel()
+    {
+        var panel = new StackPanel { Margin = new Thickness(26, 0, 0, 6) };
+        foreach (var (key, title) in NavigationMap.PadSections)
+        {
+            string k = key;
+            var radio = new RadioButton
+            {
+                GroupName = "pad-sections", Style = (Style)FindResource("SideItem"), Padding = new Thickness(10, 6, 6, 6), ToolTip = title,
+                Content = new TextBlock { Text = title, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis },
+            };
+            System.Windows.Automation.AutomationProperties.SetName(radio, title);
+            radio.Click += (_, _) => OpenFromMenu(k);
+            _padSections[key] = radio;
+            panel.Children.Add(radio);
+        }
         return panel;
     }
 
@@ -839,8 +864,7 @@ public partial class MainWindow : Window
         "admin-live" => new AdminLivePage(),
         "netcenter" => new NetCenterPage(),
         "admin-site" => new AdminSitePage(),
-        "usb-ports" => new UsbPortsPage(),
-        "pad-competitive" => new PadCompetitivePage(),
+        "mbc-perf" => new PadPerfPage(),
         "pad-overclock" => new PadOverclockPage(),
         "pad-drivers" => new PadDriversPage(),
         "pad-profiles" => new PadProfilesPage(),

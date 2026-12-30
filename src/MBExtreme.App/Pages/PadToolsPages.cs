@@ -418,6 +418,9 @@ internal sealed class PadProfilesPage : UserControl
         top.Children.Add(_profiles);
         top.Children.Add(save);
         top.Children.Add(remove);
+        var auto = new CheckBox { Content = "Trocar sozinho quando o jogo abrir", IsChecked = AppServices.Settings.PadAutoSwitch, VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+        auto.Click += (_, _) => { AppServices.Settings.PadAutoSwitch = auto.IsChecked == true; AppServices.Settings.Save(); };
+        top.Children.Add(auto);
         root.Children.Add(top);
 
         var body = new Grid();

@@ -33,6 +33,8 @@ internal static class ScreenTour
             keys.Add(key);
         }
         foreach (var item in NavigationMap.Sidebar.SelectMany(s => s.Items)) Add(item.Key);
+        foreach (var (key, _) in NavigationMap.PadSections) Add(key);
+        Add("pad-overclock");
         foreach (var tile in NavigationMap.Modules.SelectMany(m => m.Tiles)) Add(tile.Key);
         keys.Add(GamesTab);   // aba Jogos da Central de Rede (com o Ping por jogo medido)
         return keys;

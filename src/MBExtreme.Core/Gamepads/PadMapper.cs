@@ -147,7 +147,7 @@ public static class PadMapper
         var buttons = PadButtons.None;
         foreach (var b in All)
         {
-            if ((s.Buttons & b) == 0) continue;
+            if ((s.Buttons & b) == 0 || (b is PadButtons.L2 or PadButtons.R2 && Remapped(b, e))) continue;
             buttons |= Target(b, e);
         }
 
@@ -167,8 +167,28 @@ public static class PadMapper
         else { filter?.GyroX.Reset(); filter?.GyroY.Reset(); }
 
         double l2 = Trigger(s.L2, e.L2 ?? new(), e.TriggerDeadzone), r2 = Trigger(s.R2, e.R2 ?? new(), e.TriggerDeadzone);
+        // gatilho trocado: vira botão (aperta a partir de 12%) ou leva a força para o outro gatilho; botão trocado por gatilho aperta até o fundo
+        double outL2 = Remapped(PadButtons.L2, e) ? 0 : l2, outR2 = Remapped(PadButtons.R2, e) ? 0 : r2;
+        foreach (var (from, force) in new[] { (PadButtons.L2, l2), (PadButtons.R2, r2) })
+        {
+            if (!Remapped(from, e)) continue;
+            var to = Target(from, e);
+            if (to == PadButtons.L2) outL2 = Math.Max(outL2, force);
+            else if (to == PadButtons.R2) outR2 = Math.Max(outR2, force);
+            if (force >= 0.12) buttons |= to;
+        }
+        foreach (var b in All)
+        {
+            if (b is PadButtons.L2 or PadButtons.R2 || (s.Buttons & b) == 0) continue;
+            var to = Target(b, e);
+            if (to == PadButtons.L2) outL2 = 1;
+            else if (to == PadButtons.R2) outR2 = 1;
+        }
+        (l2, r2) = (outL2, outR2);
         return s with { Buttons = buttons, LX = lx, LY = ly, RX = rx, RY = ry, L2 = l2, R2 = r2 };
     }
+
+    private static bool Remapped(PadButtons b, EmulationSettings e) => e.Remap.TryGetValue(b.ToString(), out string? to) && to.Length > 0;
 
     private static PadButtons Target(PadButtons b, EmulationSettings e)
     {

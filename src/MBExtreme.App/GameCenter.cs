@@ -99,6 +99,13 @@ internal sealed class GameCenter
 
     public static GameTitle? TitleOf(InstalledGame game) => GameTitles.Find(game.Name, game.ExeName);
 
+    /// <summary>Placa de vídeo principal do PC (null até <see cref="ReadHardwareAsync"/> terminar).</summary>
+    public MBExtreme.Core.Hardware.GpuSummary? Gpu { get; private set; }
+
+    /// <summary>O que mudar dentro do jogo neste PC (null = sem perfil ou o PC ainda não foi lido).</summary>
+    public GameTitlePlan? PlanFor(InstalledGame game) =>
+        _hardwareRead && TitleOf(game) is { } title ? GameTitles.Plan(title, _maker, _tier) : null;
+
     private async Task PrepareAllAsync()
     {
         if (!Allowed) return;
@@ -256,14 +263,16 @@ internal sealed class GameCenter
         await ScanAsync(full: false);
     }
 
-    private async Task ReadHardwareAsync()
+    public async Task ReadHardwareAsync()
     {
         if (_hardwareRead) return;
         try
         {
             var hw = await AppServices.Hardware();
             _tier = GameAdvisor.Tier(hw);
-            string n = hw.Gpus.OrderByDescending(g => g.VramBytes).FirstOrDefault()?.Name ?? "";
+            // notebook com duas placas: vale a RTX, mesmo que a do processador diga ter mais memória
+            Gpu = hw.Gpus.OrderByDescending(g => RtxCapability.FromName(g.Name)?.Generation ?? 0).ThenByDescending(g => g.VramBytes).FirstOrDefault();
+            string n = Gpu?.Name ?? "";
             bool Has(params string[] words) => words.Any(w => n.Contains(w, StringComparison.OrdinalIgnoreCase));
             _maker = Has("NVIDIA", "GeForce") ? GpuMaker.Nvidia : Has("AMD", "Radeon") ? GpuMaker.Amd : Has("Intel", "Arc") ? GpuMaker.Intel : GpuMaker.Unknown;
             _hardwareRead = true;

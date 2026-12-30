@@ -172,6 +172,30 @@ public static class GameTitles
         _ => ("PC forte", t.High.Count > 0 ? t.High : t.Mid),
     };
 
+    private static readonly System.Text.RegularExpressions.Regex OnOff = new(@"^(?<n>.+?) (?<v>(?:des)?ligad[ao]s?)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex Quality = new(@"^(?<n>[^:]+?) em (?<v>(?:Ultra )?(?:Qualidade|Equilibrado|Desempenho|Baixo|Médio|Alto|Ultra|Muito alto))$");
+
+    /// <summary>
+    /// Separa os ajustes do jogo em linhas "nome … valor" para a tela: "Sombras: Baixo; V-Sync desligado" vira duas linhas.
+    /// Frase que não tem valor fica inteira no nome, com o valor vazio.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Value)> Rows(IEnumerable<string> items)
+    {
+        var rows = new List<(string, string)>();
+        foreach (string part in items.SelectMany(i => i.Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+        {
+            int colon = part.IndexOf(": ", StringComparison.Ordinal);
+            if (colon > 0) { rows.Add((part[..colon], Capital(part[(colon + 2)..].Trim()))); continue; }
+            var m = OnOff.Match(part);
+            if (!m.Success) m = Quality.Match(part);
+            rows.Add(m.Success ? (Capital(m.Groups["n"].Value), Capital(m.Groups["v"].Value)) : (Capital(part), ""));
+        }
+        return rows;
+    }
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpper(s[0], System.Globalization.CultureInfo.InvariantCulture) + s[1..];
+
     // configurações de driver NVIDIA (identificadores do CustomSettingNames.xml do NVIDIA Profile Inspector, MIT)
     public const uint UltraLowLatencyCpl = 0x0005F543;
     public const uint UltraLowLatencyEnabled = 0x10835000;

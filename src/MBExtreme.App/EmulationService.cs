@@ -41,7 +41,7 @@ internal sealed class EmulationService
         }
         catch (VigemBusNotFoundException)
         {
-            Status = "O driver do controle virtual (ViGEmBus) não está instalado. Instale no passo 1 e reinicie o PC se pedir.";
+            Status = "O driver do controle virtual (ViGEmBus) não está instalado. Clique em Instalar e reinicie o PC se pedir.";
             Changed?.Invoke();
             return false;
         }
@@ -109,7 +109,7 @@ internal sealed class EmulationService
             {
                 Status = File.Exists(exe)
                     ? "O VIIPER (controle PS5 virtual) não abriu. Abra o VIIPER pelo menu Iniciar e ligue de novo."
-                    : "Para o PS5 virtual, instale o VIIPER (passo 1). Ele instala também o USBIP; o Windows pode pedir para reiniciar.";
+                    : "Para o PS5 virtual, instale o VIIPER (botão Instalar). Ele instala também o USBIP; o Windows pode pedir para reiniciar.";
                 Changed?.Invoke();
                 return false;
             }

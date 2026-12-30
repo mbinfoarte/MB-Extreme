@@ -1,3 +1,9 @@
+- Controle: telas novas e mais simples. Um clique em Preparar agora instala o que falta.
+- Desempenho e latência: escolha controle, mouse, teclado, placa de vídeo ou USB e melhore todos de uma vez.
+- Mira do mouse: a mesma mira em todos os jogos, com o número pronto para copiar.
+- Trocar botões: clique em Trocar e aperte o botão no controle.
+- Perfis de jogos: 73 jogos com o que mudar dentro de cada um.
+- DLSS 5: mostra se a sua placa roda, como ligar e mede o FPS antes e depois.
 - Meus jogos: acha todos os jogos do PC sozinho, de qualquer loja, com capa, e já deixa cada um otimizado.
 - Modo Jogo: escolha Economia, Desempenho ou Competitivo uma vez. Ele liga e desliga sozinho.
 - Desempenho: FPS, travadas e o que segura o seu jogo numa tela só.

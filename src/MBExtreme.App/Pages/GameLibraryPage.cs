@@ -34,12 +34,14 @@ public sealed class GameLibraryPage : ToolPageBase
     private IReadOnlyList<InstalledGame> _games = Array.Empty<InstalledGame>();
     private InstalledGame? _selected;
     private bool _busy;
+    private readonly DockPanel _top;
+    private readonly ContentControl _dlss = new() { Visibility = Visibility.Collapsed };
 
     public GameLibraryPage() : base("Meus jogos", "")
     {
         HideHeader();
         _count = Muted("", 12.5);
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var top = _top = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
         var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var (searchBox, search) = Controls.CompactPick.Search("Buscar jogo...", 220);
         _search = search;
@@ -70,6 +72,7 @@ public sealed class GameLibraryPage : ToolPageBase
         Grid.SetColumn(_sideCard, 1);
         _split.Children.Add(_sideCard);
         Body.Children.Add(_split);
+        Body.Children.Add(_dlss);
 
         SizeChanged += (_, _) => _split.Height = Math.Max(380, ActualHeight - 150);
         Unloaded += (_, _) =>
@@ -87,8 +90,16 @@ public sealed class GameLibraryPage : ToolPageBase
             AppServices.Games.GameChanged += OnGameChanged;
             AppServices.Games.StepChanged += RenderScan;
             Refresh();
+            _ = ReadPcAsync();
             if (AppServices.GameLibrary.ScannedAt is null) await ScanAsync();   // primeira vez: procura sem a pessoa pedir
         };
+    }
+
+    /// <summary>Os conselhos do jogo dependem da placa: lê o PC uma vez e completa o painel.</summary>
+    private async Task ReadPcAsync()
+    {
+        await AppServices.Games.ReadHardwareAsync();
+        if (IsLoaded && _selected is not null) RenderSide();
     }
 
     // ------------------------------------------------------------ procura
@@ -119,13 +130,14 @@ public sealed class GameLibraryPage : ToolPageBase
     {
         bool show = _busy && AppServices.Games.Scanning;
         _scanView.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        _split.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        bool dlss = _dlss.Visibility == Visibility.Visible;
+        _split.Visibility = show || dlss ? Visibility.Collapsed : Visibility.Visible;
         if (!show) return;
         _scanView.Children.Clear();
         int step = AppServices.Games.StepIndex, found = AppServices.Games.StepFound;
         _scanView.Children.Add(new TextBlock { Text = "Procurando seus jogos...", FontSize = 20, FontWeight = FontWeights.SemiBold });
         _scanView.Children.Add(Muted(found == 1 ? "1 jogo até agora" : $"{found} jogos até agora", 13));
-        _scanView.Children.Add(new ProgressBar { Height = 8, Minimum = 0, Maximum = GameScanner.Steps.Count, Value = step + 0.5, Margin = new Thickness(0, 12, 0, 12) });
+        _scanView.Children.Add(new ProgressBar { Style = (Style)FindResource("GradientProgress"), Minimum = 0, Maximum = GameScanner.Steps.Count, Value = step + 0.5, Margin = new Thickness(0, 12, 0, 12) });
         for (int i = 0; i < GameScanner.Steps.Count; i++)
             _scanView.Children.Add(new TextBlock
             {
@@ -154,7 +166,8 @@ public sealed class GameLibraryPage : ToolPageBase
         _games = AppServices.GameLibrary.Found().OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         _count.Text = _games.Count == 0
             ? "Nenhum jogo encontrado ainda."
-            : (_games.Count == 1 ? "1 jogo encontrado." : $"{_games.Count} jogos encontrados.") + " O raio amarelo na capa quer dizer: já otimizado, é só jogar.";
+            : (_games.Count == 1 ? "1 jogo encontrado." : $"{_games.Count} jogos encontrados.") + " Raio amarelo: já otimizado."
+                + (_games.Any(g => Dlss5.Find(g.Name, g.ExeName) is not null) ? " Selo verde: aceita DLSS 5." : "");
         _selected = _selected is null ? null : _games.FirstOrDefault(g => g.Id == _selected.Id);
         RenderDoubts();
         RenderGrid();
@@ -196,6 +209,8 @@ public sealed class GameLibraryPage : ToolPageBase
         if (query.Length == 0) _grid.Children.Add(AddCard());
     }
 
+    private static readonly Brush DlssGreen = new SolidColorBrush(Color.FromRgb(0x8F, 0xE3, 0x5A));
+
     private Border BuildCard(InstalledGame game)
     {
         var root = new Grid { Clip = new RectangleGeometry(new Rect(0, 0, CardWidth - 2, CardHeight - 2), 11, 11) };
@@ -209,12 +224,20 @@ public sealed class GameLibraryPage : ToolPageBase
             Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(235, 0, 0, 0), 90),
             Child = new TextBlock { Text = game.Name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxHeight = 36, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brushes.White },
         });
-        root.Children.Add(new Border
+        var pills = new StackPanel { Margin = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        root.Children.Add(pills);
+        pills.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(180, 0, 0, 0)), CornerRadius = new CornerRadius(999), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(8),
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, MaxWidth = CardWidth - 56,
+            Background = new SolidColorBrush(Color.FromArgb(180, 0, 0, 0)), CornerRadius = new CornerRadius(999), Padding = new Thickness(8, 2, 8, 2),
+            HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = CardWidth - 56,
             Child = new TextBlock { Text = game.LauncherName, FontSize = 10, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
         });
+        if (Dlss5.Find(game.Name, game.ExeName) is not null)
+            pills.Children.Add(new Border
+            {
+                Background = DlssGreen, CornerRadius = new CornerRadius(999), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+                ToolTip = "Este jogo aceita DLSS 5", Child = new TextBlock { Text = "DLSS 5", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.Black },
+            });
         if (GameAutoPlan.Ready(AppServices.GameLibrary.Get(game.Id)))
             root.Children.Add(new Border
             {
@@ -360,12 +383,14 @@ public sealed class GameLibraryPage : ToolPageBase
             _side.Children.Add(warn);
         }
 
+        if (Dlss5.Find(game.Name, game.ExeName) is { } dlss && AppServices.Games.Gpu is { } gpu) _side.Children.Add(DlssBox(game, dlss, gpu));
+        if (AppServices.Games.PlanFor(game) is { InGame.Count: > 0 } plan) _side.Children.Add(InGameBox(plan));
         if (ready)
         {
-            _side.Children.Add(Heading("Ao jogar, já entra sozinho"));
-            foreach (string line in ReadyLines(game.Id, s))
-                _side.Children.Add(new TextBlock { Text = "✓   " + line, FontSize = 13, Margin = new Thickness(0, 4, 0, 4), TextWrapping = TextWrapping.Wrap });
-            _side.Children.Add(Muted("Quando o jogo fecha, o PC volta ao normal."));
+            var line = new TextBlock { FontSize = 12.5, Margin = new Thickness(0, 14, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = Brush("MutedBrush") };
+            line.Inlines.Add(new System.Windows.Documents.Run("✓  ") { Foreground = Brush("OkBrush") });
+            line.Inlines.Add(new System.Windows.Documents.Run(ReadyLine(game.Id, s)));
+            _side.Children.Add(line);
         }
 
         var foot = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
@@ -381,15 +406,87 @@ public sealed class GameLibraryPage : ToolPageBase
     }
 
     /// <summary>Só o que vale de verdade para este jogo neste PC (nada de prometer o que não foi ligado).</summary>
-    private static IEnumerable<string> ReadyLines(string id, GameSettings s)
+    private static string ReadyLine(string id, GameSettings s)
     {
-        var options = AppServices.Settings;
-        if (options.BoostSwitchPlan && s.PlanTweaks.Any(GameAutoPlan.IsEnergy))
-            yield return NativeDisplay.OnBattery() == true ? "Energia máxima do PC (com o carregador ligado)" : "Energia máxima do PC";
-        if (AppServices.GameDriver.HasBackup(id)) yield return "Placa de vídeo sem economia";
-        yield return "Prioridade máxima para o jogo";
-        if (options.BoostSmart || options.BoostCloseWindows) yield return "Programas de fundo fechados";
-        if (s.TitleKey is not null) yield return "Perfil MB deste jogo";
+        var parts = new List<string>();
+        if (AppServices.Settings.BoostSwitchPlan && s.PlanTweaks.Any(GameAutoPlan.IsEnergy)) parts.Add("energia");
+        if (AppServices.GameDriver.HasBackup(id)) parts.Add("placa de vídeo");
+        parts.Add("prioridade");
+        string all = parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " e " + parts[^1];
+        return char.ToUpper(all[0]) + all[1..] + (parts.Count == 1 ? " entra sozinha ao jogar." : " entram sozinhas ao jogar.");
+    }
+
+    private static Border Box(UIElement child, Brush edge, Brush background) => new()
+    {
+        Background = background, BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12),
+        Margin = new Thickness(0, 14, 0, 0), Child = child,
+    };
+
+    /// <summary>"Mude dentro do jogo": o que escolher no menu do jogo para este PC, uma linha por ajuste, e a dica do jogo.</summary>
+    private Border InGameBox(GameTitlePlan plan)
+    {
+        var st = new StackPanel();
+        st.Children.Add(new TextBlock { Text = "Mude dentro do jogo", FontSize = 14.5, FontWeight = FontWeights.SemiBold });
+        st.Children.Add(Muted("Melhor para o seu PC: " + plan.TierName.Replace("PC ", "").Replace("de entrada/", "")));
+        var edge = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xC4, 0x00));
+        void Add(UIElement row) => st.Children.Add(new Border { BorderBrush = edge, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 8), Child = row });
+        ((TextBlock)st.Children[1]).Margin = new Thickness(0, 1, 0, 8);
+        foreach (var (name, value) in GameTitles.Rows(plan.InGame))
+        {
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = name, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 10, 0) });
+            var v = new TextBlock { Text = value, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brush("AccentBrush"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right, MaxWidth = 165 };
+            Grid.SetColumn(v, 1);
+            row.Children.Add(v);
+            Add(row);
+        }
+        if (plan.Title.Tips.FirstOrDefault() is { } tip) Add(Muted(tip, 12.5));
+        foreach (string warning in plan.Title.Warnings) { var w = Muted(warning, 12.5); w.Foreground = Brush("WarnBrush"); Add(w); }
+        return Box(st, new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xC4, 0x00)), new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xC4, 0x00)));
+    }
+
+    /// <summary>Caixa do DLSS 5: se a placa e o driver deste PC aceitam e o que fazer.</summary>
+    private Border DlssBox(InstalledGame game, Dlss5Game dlss, MBExtreme.Core.Hardware.GpuSummary gpu)
+    {
+        var state = Dlss5.StateFor(dlss, gpu.Name, gpu.DriverVersion);
+        var (status, text, action) = Dlss5.Texts(state);
+        string color = state switch { Dlss5State.Ready => "OkBrush", Dlss5State.OldDriver => "WarnBrush", _ => "MutedBrush" };
+        var st = new StackPanel();
+        var head = new DockPanel();
+        var right = new TextBlock { Text = status, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = Brush(color), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(right, Dock.Right);
+        head.Children.Add(right);
+        head.Children.Add(new TextBlock { Text = "DLSS 5", FontSize = 14.5, FontWeight = FontWeights.Bold, Foreground = DlssGreen });
+        st.Children.Add(head);
+        var about = Muted(text, 12.5);
+        about.Margin = new Thickness(0, 5, 0, 10);
+        st.Children.Add(about);
+        var button = SmallButton(action, (_, _) =>
+        {
+            if (state == Dlss5State.Ready) OpenDlss(game, gpu.Name);
+            else MainWindow.Current?.Go(state == Dlss5State.OldDriver ? "drivers" : "hardware");
+        }, state is Dlss5State.Ready or Dlss5State.OldDriver);
+        button.Margin = new Thickness(0);
+        button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        st.Children.Add(button);
+        return Box(st, Brush(state is Dlss5State.Ready or Dlss5State.OldDriver ? color : "BorderBrush"), Brush("Surface2Brush"));
+    }
+
+    private void OpenDlss(InstalledGame game, string gpu)
+    {
+        void Close()
+        {
+            _dlss.Content = null;
+            _dlss.Visibility = Visibility.Collapsed;
+            _top.Visibility = Visibility.Visible;
+            RenderScan();
+        }
+        _dlss.Content = new GameDlss5View(game, gpu, Close, () => Play(game));
+        _dlss.Visibility = Visibility.Visible;
+        _top.Visibility = Visibility.Collapsed;
+        RenderScan();
     }
 
     private Button ModeButton(InstalledGame game, GameWindowMode mode, bool on)

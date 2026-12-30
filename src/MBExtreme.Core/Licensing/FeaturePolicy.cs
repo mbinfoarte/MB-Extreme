@@ -39,7 +39,7 @@ public static class FeaturePolicy
         // Gamer: jogos, benchmark, controle, personalização e monitor
         ["bench"] = Gamer, ["bottleneck"] = Gamer, ["compare"] = Gamer, ["fans"] = Gamer, ["fps"] = Gamer, ["gameadvisor"] = Gamer,
         ["gameboost"] = Gamer, ["gamefps"] = Gamer, ["gamelibrary"] = Gamer, ["gamesettings"] = Gamer, ["latency"] = Gamer,
-        ["mbc-emu"] = Gamer, ["mbc-kbm"] = Gamer, ["mbc-light"] = Gamer, ["mbc-overview"] = Gamer, ["mbc-tune"] = Gamer,
+        ["mbc-emu"] = Gamer, ["mbc-kbm"] = Gamer, ["mbc-light"] = Gamer, ["mbc-overview"] = Gamer, ["mbc-perf"] = Gamer, ["mbc-tune"] = Gamer,
         ["monitor-hz"] = Gamer, ["mouse-aim"] = Gamer, ["overlay-setup"] = Gamer, ["pad-analyzer"] = Gamer, ["pad-competitive"] = Gamer, ["pad-drivers"] = Gamer, ["pad-info"] = Gamer, ["pad-overclock"] = Gamer,
         ["pad-profiles"] = Gamer, ["padcalib"] = Gamer, ["profiles"] = Gamer, ["rgb"] = Gamer, ["stress"] = Gamer,
         ["tweaks-game"] = Gamer, ["usb-ports"] = Gamer, ["wallpaper"] = Gamer,

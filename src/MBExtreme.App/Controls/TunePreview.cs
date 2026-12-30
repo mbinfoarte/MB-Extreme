@@ -23,6 +23,8 @@ internal sealed class StickTunePreview : FrameworkElement
 
     private double _rx, _ry, _ox, _oy;
     public StickTuning Tuning { get; set; } = new();
+    /// <summary>Só o círculo do analógico, sem o gráfico da curva.</summary>
+    public bool CircleOnly { get; set; }
 
     public StickTunePreview()
     {
@@ -62,6 +64,8 @@ internal sealed class StickTunePreview : FrameworkElement
         dc.DrawEllipse(Raw, null, new Point(c.X + _rx * r, c.Y + _ry * r), 5, 5);
         dc.DrawLine(FrozenPen(Color.FromArgb(0x80, 0xFF, 0xC4, 0x00), 1.5), c, new Point(c.X + _ox * r, c.Y + _oy * r));
         dc.DrawEllipse(Hot, null, new Point(c.X + _ox * r, c.Y + _oy * r), 6, 6);
+
+        if (CircleOnly) return;
 
         // gráfico da curva: entrada (horizontal) × saída (vertical)
         double gx = size + 30, gw = Math.Max(60, ActualWidth - gx - 6), gh = size;

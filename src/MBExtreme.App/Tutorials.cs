@@ -18,6 +18,7 @@ internal static class Tutorials
     {
         if (key is null) return "";
         if (Sections.TryGetValue(key, out var s)) return s;
+        if (NavigationMap.PadSectionOf(key) is not null) return Sections["hub-control"];
         // tela dentro de um módulo de abas (ex.: "cleanup" está em Otimizar › Limpeza)
         foreach (var (hub, tabs) in NavigationMap.Hubs)
             if (tabs.Any(t => t.Key == key)) return SectionOf(hub);

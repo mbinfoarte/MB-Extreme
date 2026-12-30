@@ -14,6 +14,8 @@ public sealed class KbmSettings
     public int Smoothing { get; set; } = 25;
     public StickCurve Curve { get; set; } = StickCurve.Suave;
     public string ToggleKey { get; set; } = "F8";
+    /// <summary>Perfil pronto escolhido (nome). Continua valendo depois de mexer na mira ou nas teclas. Vazio = outros jogos.</summary>
+    public string Preset { get; set; } = "";
     /// <summary>Tecla → ação do controle (nome em <see cref="KbmMapper.Actions"/>).</summary>
     public Dictionary<string, string> Bindings { get; set; } = KbmMapper.DefaultBindings();
 }

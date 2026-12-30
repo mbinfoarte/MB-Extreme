@@ -55,7 +55,7 @@ internal sealed class TabsPage : UserControl
         }
 
         var (title, icon) = hubKey is null ? ("", "") : NavigationMap.HubTitle(hubKey);
-        bool plain = hubKey == "hub-games";   // só as abas, sem a faixa com o nome do módulo
+        bool plain = hubKey is "hub-games" or "hub-control";   // só as abas, sem a faixa com o nome do módulo
         if (plain) title = "";
         UIElement tabsBlock;
         if (inner)

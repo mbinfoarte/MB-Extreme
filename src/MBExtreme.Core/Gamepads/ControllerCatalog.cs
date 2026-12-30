@@ -123,6 +123,9 @@ public sealed class PadProfile
     public int Deadzone { get; set; } = 8;
     public int AntiDeadzone { get; set; }
     public int Sensitivity { get; set; } = 100;
+    /// <summary>Analógico direito diferente do esquerdo (null = igual). Só os perfis salvos nos Ajustes finos usam.</summary>
+    public int? RightDeadzone { get; set; }
+    public int? RightSensitivity { get; set; }
     public StickCurve Curve { get; set; } = StickCurve.Linear;
     public int TriggerDeadzone { get; set; } = 5;
     public int Vibration { get; set; } = 100;
@@ -200,7 +203,11 @@ public static class PadProfiles
             t.Sensitivity = p.Sensitivity;
             t.Curve = p.Curve;
         }
+        if (p.RightDeadzone is { } dz) e.Right.Deadzone = dz;
+        if (p.RightSensitivity is { } sens) e.Right.Sensitivity = sens;
         e.TriggerDeadzone = p.TriggerDeadzone;
+        if (e.L2 is not null) e.L2.Deadzone = null;   // sem isto, um valor antigo por gatilho escondia o do perfil
+        if (e.R2 is not null) e.R2.Deadzone = null;
     }
 
     /// <summary>Ícone simples pelo tipo de jogo (Segoe MDL2).</summary>

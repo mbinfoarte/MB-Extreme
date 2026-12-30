@@ -60,3 +60,18 @@ Reddit e fóruns: as buscas não trouxeram um conjunto de dados aberto novo; as 
 - Conferir o primeiro índice gerado pelo CI (passo "Gerar o índice de hardware") e, se o Blender mudou o formato, ajustar `HardwareIndexBuilder`.
 - Revisar a tabela de níveis de placas e processadores (`HardwareTiers`) com calma: são estimativas escritas por nós.
 - Atualizar o texto jurídico da política de privacidade e os termos com um advogado antes de lançar o ranking.
+
+## 5. DLSS 5 e perfis por jogo (conferido em 30/12/2026)
+
+**Implementado:** selo e tela "Como ligar" do DLSS 5 (`Dlss5.cs`) e 73 perfis por título (`game-titles.json`). O programa não liga o DLSS 5: só o próprio jogo liga. Aqui se confere a placa e o driver e se compara o FPS medido.
+
+| Jogo | Primeiro driver NVIDIA |
+|---|---|
+| Hogwarts Legacy | 621.14 |
+| NBA 2K27 | 616.64 |
+| War Thunder | 621.14 |
+| Where Winds Meet | 621.24 |
+
+Fontes (nenhuma é página da própria NVIDIA): [fpsgen](https://fpsgen.com/news/dlss-5-supported-games-gpus), [dlss5.net, jogos](https://www.dlss5.net/dlss-5-games), [dlss5.net, requisitos](https://www.dlss5.net/dlss-5-system-requirements), [NTCompatible 621.14](https://www.ntcompatible.com/story/nvidia-game-ready-driver-62114-released-dlss-5-and-wow-forever/), [NTCompatible 621.24](https://www.ntcompatible.com/story/nvidia-geforce-game-ready-driver-62124-released-dayone-dawn-of-war-iv-support-and-dlss-5/), [Trick and Tech](https://trickandtech.com/news/dlss-5-what-it-is-how-to-turn-it-on), [TechFuel HQ](https://techfuelhq.com/gaming/dlss-5-supported-games-requirements-how-to-enable/).
+
+**Limites:** o caminho exato do menu só foi confirmado em um dos quatro jogos. Nenhum perfil foi testado com o jogo aberto: são conselhos, sem promessa de FPS.

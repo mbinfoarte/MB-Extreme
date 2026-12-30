@@ -90,7 +90,8 @@ internal static class CompactPick
     {
         var input = new TextBox
         {
-            BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Res("TextBrush"), FontSize = 12.5,
+            BorderThickness = new Thickness(0), BorderBrush = Brushes.Transparent, Padding = new Thickness(1, 0, 0, 0),   // o molde do campo sempre desenha a borda: some aqui para não ficar dupla
+            Background = Brushes.Transparent, Foreground = Res("TextBrush"), FontSize = 12.5,
             VerticalContentAlignment = VerticalAlignment.Center, CaretBrush = Res("TextBrush"),
         };
         System.Windows.Automation.AutomationProperties.SetName(input, placeholder);

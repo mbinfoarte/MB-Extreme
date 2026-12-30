@@ -52,4 +52,21 @@ public static class TweakTypes
         TweakLevel.Advanced => risk is TweakRisk.Low or TweakRisk.Medium,
         _ => true,
     };
+
+    /// <summary>Gosto pessoal: muda a aparência ou o jeito de usar, não o desempenho. Aparece na lista, mas nenhum nível marca sozinho.</summary>
+    private static readonly HashSet<string> Preferences = new(StringComparer.Ordinal)
+    {
+        "boot-verbose-status", "game-nvidia-dlss-indicator", "proc-endtask-taskbar", "qol-classic-context-menu", "qol-explorer-compact",
+        "qol-explorer-thispc", "qol-insider-hide", "qol-lockscreen-off", "qol-notifications-off", "qol-photo-viewer", "qol-shortcut-suffix",
+        "qol-show-extensions", "qol-storage-sense-off", "qol-tray-icons", "visual-aero-peek", "visual-jpeg-quality", "visual-lockscreen-blur",
+        "visual-taskbar-small", "win-clipboard-history", "win-clock-seconds", "win-dark-mode", "win-desktop-thispc", "win-numlock",
+        "win-show-hidden", "win-taskbar-left", "win-taskview-hide",
+    };
+
+    public static IReadOnlyCollection<string> PreferenceIds => Preferences;
+
+    public static bool IsPreference(Tweak t) => Preferences.Contains(t.Id);
+
+    /// <summary>O nível marca este ajuste? O risco cabe no nível e não é gosto pessoal.</summary>
+    public static bool Marks(TweakLevel level, Tweak t) => InLevel(t.Risk, level) && !IsPreference(t);
 }

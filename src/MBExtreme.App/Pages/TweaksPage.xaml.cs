@@ -177,7 +177,7 @@ public partial class TweaksPage : UserControl
         PaintLevels();
     }
 
-    /// <summary>Nível: marca os ajustes dele e mostra só eles. Todos: mostra a lista completa e não mexe nas marcações.</summary>
+    /// <summary>Nível: marca os ajustes dele, menos as preferências, e esconde os de risco maior. Todos: mostra a lista completa e não mexe nas marcações.</summary>
     private void PickLevel(TweakLevel? level)
     {
         _level = level;
@@ -185,7 +185,7 @@ public partial class TweaksPage : UserControl
         {
             _marking = true;
             foreach (var (tweak, applied) in _states)
-                if (_boxes.TryGetValue(tweak, out var box)) box.IsChecked = TweakTypes.InLevel(tweak.Risk, chosen) || applied == true;
+                if (_boxes.TryGetValue(tweak, out var box)) box.IsChecked = TweakTypes.Marks(chosen, tweak) || applied == true;
             _marking = false;
         }
         PaintLevels();
@@ -225,7 +225,7 @@ public partial class TweaksPage : UserControl
     {
         if (!IsLoaded && _states.Count == 0) return;
         string search = SearchBox.Text;
-        // com um nível escolhido, a lista mostra só o que ele marca (e o que já está ativo no PC)
+        // com um nível escolhido, a lista mostra o que cabe nele (as preferências ficam sem marcar) e o que já está ativo no PC
         var visible = _states.Where(x => TweakFilter.Matches(x.Tweak, _goal, search) && (_level is not { } level || TweakTypes.InLevel(x.Tweak.Risk, level) || x.Applied == true || IsPending(x.Tweak, x.Applied))).ToList();
         var host = RowsHost.Children.OfType<FrameworkElement>().FirstOrDefault(e => Equals(e.Tag, "pro-note"));
         RowsHost.Children.Clear();
@@ -309,7 +309,8 @@ public partial class TweaksPage : UserControl
         }
         if (applied == true) Seal("Ativo", "TextBrush");
         Seal(TweakAreas.RiskSeal(tweak.Risk), MBExtreme.UI.Controls.ItemRows.LevelBrush((int)tweak.Risk));
-        if (tweak.Recommended) Seal("Recomendado", "MutedBrush");
+        if (TweakTypes.IsPreference(tweak)) Seal("Preferência", "MutedBrush");
+        else if (tweak.Recommended) Seal("Recomendado", "MutedBrush");
         if (tweak.Badge.Length > 0) Seal(tweak.Badge, "MutedBrush");
         if (applied is null) Seal("sem acesso", "MutedBrush");
         text.Children.Add(seals);

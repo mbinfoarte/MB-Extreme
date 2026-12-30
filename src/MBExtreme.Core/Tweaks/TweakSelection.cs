@@ -74,7 +74,7 @@ public static class TweakSelection
     {
         TweakLevel.Basic => "Básico marca só o que é seguro",
         TweakLevel.Advanced => "Avançado marca risco baixo e médio",
-        _ => "Extreme marca tudo, inclusive risco alto",
+        _ => "Extreme marca também risco alto",
     };
 
     public static string Title(TweakGroup g) => g switch
@@ -86,10 +86,10 @@ public static class TweakSelection
         _ => "Todos",
     };
 
-    /// <summary>Recomendados = a seleção pronta; Seguros = risco baixo; Moderados = risco médio; Avançados = risco alto; Todos = tudo.</summary>
+    /// <summary>Recomendados = a seleção pronta, sem as preferências; Seguros = risco baixo; Moderados = risco médio; Avançados = risco alto; Todos = tudo.</summary>
     public static bool InGroup(Tweak t, TweakGroup g) => g switch
     {
-        TweakGroup.Recommended => t.Recommended,
+        TweakGroup.Recommended => t.Recommended && !TweakTypes.IsPreference(t),
         TweakGroup.Safe => t.Risk == TweakRisk.Low,
         TweakGroup.Moderate => t.Risk == TweakRisk.Medium,
         TweakGroup.Advanced => t.Risk == TweakRisk.High,

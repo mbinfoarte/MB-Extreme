@@ -23,6 +23,23 @@ public class MoldeAjustesTests
         }
     }
 
+    [Fact]
+    public void Nenhum_nivel_marca_gosto_pessoal()
+    {
+        var all = TweakCatalog.Create(new TweakStore(Path.Combine(Path.GetTempPath(), $"mbx-p-{Guid.NewGuid():N}.json"))).ToList();
+        // todo id da lista existe no catálogo: nome trocado voltaria a ser marcado sem ninguém notar
+        Assert.Empty(TweakTypes.PreferenceIds.Except(all.Select(t => t.Id)));
+        foreach (var t in all.Where(TweakTypes.IsPreference))
+        {
+            Assert.All(Enum.GetValues<TweakLevel>(), level => Assert.False(TweakTypes.Marks(level, t)));
+            Assert.False(TweakSelection.InGroup(t, TweakGroup.Recommended));
+            Assert.True(TweakSelection.InGroup(t, TweakGroup.All));
+        }
+        // o que é de desempenho continua marcado, inclusive o visual que pesa
+        foreach (var id in new[] { "visual-animations", "visual-transparency", "visual-menu-delay", "game-dvr" })
+            Assert.True(TweakTypes.Marks(TweakLevel.Basic, all.Single(t => t.Id == id)));
+    }
+
     [Theory]
     [InlineData(480, 1)]
     [InlineData(700, 2)]

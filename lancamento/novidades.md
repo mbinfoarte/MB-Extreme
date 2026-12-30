@@ -1,3 +1,4 @@
 - Instalador novo: o PC vai sendo montado na tela e liga quando a instalação termina.
 - Ajustes e Otimizações: lista em colunas, com os níveis e o botão Aplicar sempre em cima.
 - Todos os ajustes em camadas: clique no título para abrir ou fechar cada uma.
+- Níveis marcam só o que melhora o PC: modo escuro e outras preferências ficam para você escolher.

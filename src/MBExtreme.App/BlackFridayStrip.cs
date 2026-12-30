@@ -46,14 +46,14 @@ internal sealed class BlackFridayStrip
         var yellow = Color.FromRgb(0xFF, 0xC4, 0x00);
         var go = new Button
         {
-            Content = "Aproveitar", Padding = new Thickness(16, 5, 16, 5), Margin = new Thickness(16, 0, 0, 0), FontWeight = FontWeights.Bold,
+            Content = "Aproveitar", Style = (Style)Application.Current.FindResource("PrimaryButton"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(16, 5, 16, 5), Margin = new Thickness(16, 0, 0, 0), FontWeight = FontWeights.Bold,
             Background = new SolidColorBrush(yellow), Foreground = Brushes.Black, BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand,
         };
         go.Click += (_, _) => Open(MBExtreme.Core.AppInfo.SiteUrl + BlackFriday.SitePath);
         var close = new Button
         {
             Content = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 11, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(10, 0, 0, 0),
-            Background = Brushes.Transparent, Foreground = Brushes.Gray, BorderThickness = new Thickness(0), ToolTip = "Fechar até a próxima etapa", Cursor = System.Windows.Input.Cursors.Hand,
+            Background = Brushes.Transparent, Foreground = Brushes.WhiteSmoke, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), ToolTip = "Fechar até a próxima etapa", Cursor = System.Windows.Input.Cursors.Hand,
         };
         close.Click += (_, _) => Dismiss();
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };

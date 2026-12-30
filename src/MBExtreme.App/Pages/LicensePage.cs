@@ -248,7 +248,7 @@ public sealed class LicensePage : ToolPageBase
         string under = SignedIn
             ? InviteClient.MaskEmail(status.Payload!.Email) + (_overview?.MemberSinceMs is { } since ? $" · cliente desde {DateTimeOffset.FromUnixTimeMilliseconds(since).LocalDateTime:MM/yyyy}" : "")
               + (_overview?.Provider == "google" ? " · entrou com o Google" : " · conta conectada")
-            : "Conta não conectada · a foto e o nome ficam só neste computador";
+            : "Conta não conectada · foto e nome só neste PC";
         if (SignedIn && _overview?.EmailVerified == true) nameRow.Children.Add(Pill("✓ e-mail confirmado", false));
         text.Children.Add(new TextBlock { Text = under, FontSize = 13, Foreground = Brush("MutedBrush"), Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
         row.Children.Add(text);
@@ -432,7 +432,7 @@ public sealed class LicensePage : ToolPageBase
         var st = new StackPanel();
         st.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = Brush("MutedBrush") });
         st.Children.Add(new TextBlock { Text = value, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brush(brush), Margin = new Thickness(0, 2, 0, 0) });
-        if (sub.Length > 0) st.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = Brush("MutedBrush") });
+        if (sub.Length > 0) st.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap });
         return new Border { Background = Brush("Surface2Brush"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 8, 0), Child = st };
     }
 
@@ -560,13 +560,14 @@ public sealed class LicensePage : ToolPageBase
         panel.Children.Add(top);
 
         var buttons = new Grid { Margin = new Thickness(0, 16, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
-        buttons.ColumnDefinitions.Add(new ColumnDefinition());
+        buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         buttons.ColumnDefinitions.Add(new ColumnDefinition());
         var refresh = ActionButton("Atualizar", async () => await RefreshAsync(), false);
         refresh.Margin = new Thickness(0, 0, 4, 0);
         refresh.IsEnabled = config.Configured && SignedIn;
         var remove = ActionButton("Remover deste PC", async () => await SignOutAsync(), false);
         remove.Margin = new Thickness(4, 0, 0, 0);
+        refresh.Padding = remove.Padding = new Thickness(12, 10, 12, 10);
         remove.Foreground = Brush("BadBrush");
         remove.IsEnabled = SignedIn;
         Grid.SetColumn(remove, 1);
@@ -584,10 +585,12 @@ public sealed class LicensePage : ToolPageBase
     private DockPanel Fact(string label, string value, string brush = "TextBrush")
     {
         var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var v = new TextBlock { Text = value, FontSize = 13, Foreground = Brush(brush), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0) };
-        DockPanel.SetDock(v, Dock.Right);
+        var v = new TextBlock { Text = value, FontSize = 13, Foreground = Brush(brush), TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right, Margin = new Thickness(12, 0, 0, 0), ToolTip = value };
+        // o nome do campo aparece inteiro; quem encurta (com o texto completo na dica) é o valor
+        var name = new TextBlock { Text = label, FontSize = 13, Foreground = Brush("MutedBrush") };
+        DockPanel.SetDock(name, Dock.Left);
+        row.Children.Add(name);
         row.Children.Add(v);
-        row.Children.Add(new TextBlock { Text = label, FontSize = 13, Foreground = Brush("MutedBrush") });
         return row;
     }
 

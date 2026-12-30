@@ -12,7 +12,7 @@ namespace MBExtreme.UI;
 /// Faixa das promoções no rodapé da janela (mesmas datas do site): texto, contagem regressiva e "Aproveitar" (abre os planos no site).
 /// Black Friday: preto e amarelo, só para quem está no grátis, no teste ou no plano mensal. Natal: vermelho e dourado, com o trenó e as
 /// renas na faixa, pisca-pisca no alto da janela e um cartão "+3 meses" no menu (todos com conta veem). Fechar no ✕ esconde até a próxima
-/// etapa. Também põe um aviso no sino (e no Windows, se ligado) uma vez por etapa. Fora das datas não aparece nada.
+/// etapa. Verão: pôr do sol com ondas, o sol girando e o PC de férias, mais um cartão no menu (mesma regra da Black Friday). Também põe um aviso no sino (e no Windows, se ligado) uma vez por etapa. Fora das datas não aparece nada.
 /// </summary>
 internal sealed class BlackFridayStrip
 {
@@ -27,7 +27,15 @@ internal sealed class BlackFridayStrip
     private readonly TextBlock _icon;
     private readonly FrameworkElement _lights;
     private readonly Border _sideCard;
-    private bool? _natal;
+    private readonly Image _pc = new() { Source = Controls.SummerArt.Vacation(false), Height = 38, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+    private readonly RotateTransform _sunSpin = new();
+    private readonly Image _sun;
+    private readonly Canvas _waves;
+    private readonly TranslateTransform _wavesMove;
+    private readonly Border _summerCard;
+    private string? _theme;
+    /// <summary>Só para as fotos das telas (CI): mostra a campanha desta data, sem gravar aviso nem depender da conta.</summary>
+    internal static DateTimeOffset? PreviewAt { get; set; }
     private PromoStep? _step;
     private int _checks;
     private static string DismissFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MBExtreme", "black-friday-fechada.txt");
@@ -51,17 +59,26 @@ internal sealed class BlackFridayStrip
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         _icon = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Foreground = new SolidColorBrush(yellow), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         row.Children.Add(_sleigh);
+        row.Children.Add(_pc);
+        _sun = new Image { Source = Controls.SummerArt.Sun(), Width = 28, Height = 28, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _sunSpin, Visibility = Visibility.Collapsed };
+        row.Children.Add(_sun);
         row.Children.Add(_icon);
         row.Children.Add(_title);
         row.Children.Add(_text);
         row.Children.Add(_left);
         row.Children.Add(go);
         row.Children.Add(close);
+        _waves = Controls.SummerArt.Waves(out _wavesMove);
+        _waves.Visibility = Visibility.Collapsed;
+        var scene = new Grid();
+        scene.Children.Add(_waves);
+        scene.Children.Add(row);
+        scene.SizeChanged += (_, e) => scene.Clip = new RectangleGeometry(new Rect(e.NewSize), 10.5, 10.5);   // as ondas acompanham os cantos redondos
         _bar = new Border
         {
             Height = Height, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x0B, 0x0B, 0x0D)), BorderBrush = new SolidColorBrush(yellow), BorderThickness = new Thickness(1.5),
-            Child = row, Visibility = Visibility.Collapsed,
+            Child = scene, Visibility = Visibility.Collapsed,
         };
         Grid.SetColumn(_bar, 1);
         Panel.SetZIndex(_bar, 5);
@@ -76,7 +93,10 @@ internal sealed class BlackFridayStrip
         Panel.SetZIndex(_lights, 4);
         host.Children.Add(_lights);
         _sideCard = SideCard();
-        if (host.FindName("ProfileCard") is FrameworkElement profile && profile.Parent is Panel side) side.Children.Insert(0, _sideCard);
+        _summerCard = SummerCard();
+        if (host.FindName("ProfileCard") is FrameworkElement profile && profile.Parent is Panel side) { side.Children.Insert(0, _sideCard); side.Children.Insert(0, _summerCard); }
+        // o sol e as ondas param quando a janela perde o foco (jogo aberto, por exemplo)
+        if (Application.Current is { } app) { app.Activated += (_, _) => Animate(true); app.Deactivated += (_, _) => Animate(false); }
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
         Tick();
@@ -84,7 +104,7 @@ internal sealed class BlackFridayStrip
 
     private void Tick()
     {
-        var now = DateTimeOffset.Now;
+        var now = PreviewAt ?? DateTimeOffset.Now;
         if (_checks++ % 30 == 0) Evaluate(now);   // a cada 30 s: entra, troca de etapa e sai sozinha
         if (_step is not null) _left.Text = "acaba em " + BlackFriday.Countdown(_step, now);
     }
@@ -96,16 +116,18 @@ internal sealed class BlackFridayStrip
         var status = license.Status;
         bool paid = LicenseExpiry.IsPro(status) && status.Payload?.Status != "trialing" && !license.Trial.Active;
         bool eligible = step is not null && !license.IsVisitor && BlackFriday.ShouldShow(step, paid, status.Payload?.PeriodEnd, status.NoEndDate, now);
-        if (eligible)
-            AppServices.Notices.Add(new Notice(BlackFriday.NoticeId(step!), NoticeKind.News, step!.Natal ? "🎁 Promoção de Natal" : $"{step.Label}: {step.Percent}% OFF",
+        bool preview = PreviewAt is not null;
+        if (eligible && !preview)
+            AppServices.Notices.Add(new Notice(BlackFriday.NoticeId(step!), NoticeKind.News, step!.NoticeTitle,
                 step.NoticeText, DateTime.Now, PageKey: "license"));
         SetDecor(step?.Natal == true && !license.IsVisitor);
-        _step = eligible && !Dismissed(step!) ? step : null;
+        _summerCard.Visibility = step?.Verao == true && (eligible || preview) ? Visibility.Visible : Visibility.Collapsed;
+        _step = preview || (eligible && !Dismissed(step!)) ? step : null;
         if (_step is not null)
         {
             _title.Text = _step.Label.ToUpperInvariant();
             _text.Text = _step.StripText;
-            ApplyTheme(_step.Natal);
+            ApplyTheme(_step);
         }
         SetVisible(_step is not null);
     }
@@ -133,17 +155,22 @@ internal sealed class BlackFridayStrip
         return card;
     }
 
-    /// <summary>Visual da campanha: Natal em vermelho e dourado com o trenó; Black Friday em preto e amarelo.</summary>
-    private void ApplyTheme(bool natal)
+    /// <summary>Visual da campanha: Natal em vermelho e dourado com o trenó; verão no pôr do sol com ondas; Black Friday em preto e amarelo.</summary>
+    private void ApplyTheme(PromoStep step)
     {
-        if (_natal == natal) return;
-        _natal = natal;
+        bool natal = step.Natal, verao = step.Verao;
+        string theme = natal ? "natal" : verao ? "verao" : "bf";
+        if (_theme == theme) return;
+        _theme = theme;
         _bar.Background = natal
             ? new LinearGradientBrush(new GradientStopCollection { new(Color.FromRgb(0x5A, 0x07, 0x10), 0), new(Color.FromRgb(0xC8, 0x10, 0x2E), 0.5), new(Color.FromRgb(0x5A, 0x07, 0x10), 1) }, 0)
+            : verao
+            ? new LinearGradientBrush(new GradientStopCollection { new(Color.FromRgb(0x1C, 0x10, 0x03), 0), new(Color.FromRgb(0x8A, 0x3A, 0x00), 0.6), new(Color.FromRgb(0xB8, 0x5C, 0x00), 1) }, 0)
             : new SolidColorBrush(Color.FromArgb(0xF2, 0x0B, 0x0B, 0x0D));
+        _pc.Visibility = _sun.Visibility = _waves.Visibility = verao ? Visibility.Visible : Visibility.Collapsed;
         _sleigh.Visibility = natal ? Visibility.Visible : Visibility.Collapsed;
-        _icon.Visibility = natal ? Visibility.Collapsed : Visibility.Visible;
-        _left.Foreground = natal ? new SolidColorBrush(Color.FromArgb(0xDD, 0xFF, 0xFF, 0xFF)) : new SolidColorBrush(Color.FromRgb(0xB4, 0xB4, 0xBA));
+        _icon.Visibility = natal || verao ? Visibility.Collapsed : Visibility.Visible;
+        _left.Foreground = natal || verao ? new SolidColorBrush(Color.FromArgb(0xDD, 0xFF, 0xFF, 0xFF)) : new SolidColorBrush(Color.FromRgb(0xB4, 0xB4, 0xBA));
     }
 
     /// <summary>Enfeites de Natal fora da faixa (pisca-pisca e cartão do menu): ficam durante toda a campanha, mesmo com a faixa fechada.</summary>
@@ -157,8 +184,34 @@ internal sealed class BlackFridayStrip
     {
         if ((_bar.Visibility == Visibility.Visible) == on) return;
         _bar.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        Animate(on && (PreviewAt is not null || Application.Current?.MainWindow?.IsActive == true));
         var m = _content.Margin;
         _content.Margin = new Thickness(m.Left, m.Top, m.Right, on ? Height + 12 : 0);
+    }
+
+    private void Animate(bool on) =>
+        Controls.SummerArt.Animate(_sunSpin, _wavesMove, on && _step?.Verao == true && Motion.Enabled);
+
+    /// <summary>Cartão de verão no menu: o desconto e o PC de férias (abre os planos no site).</summary>
+    private static Border SummerCard()
+    {
+        var gold = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x00));
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.White, Margin = new Thickness(0, 3, 0, 0) };
+        text.Inlines.Add(new System.Windows.Documents.Run("20% OFF") { Foreground = gold, FontWeight = FontWeights.Bold });
+        text.Inlines.Add(new System.Windows.Documents.Run(" no plano de 1 ano, até 31/01."));
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = "Verão MB Extreme", FontWeight = FontWeights.Bold, FontSize = 12, Foreground = Brushes.White });
+        panel.Children.Add(text);
+        panel.Children.Add(new Image { Source = Controls.SummerArt.Vacation(true), Height = 64, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 0, 6), Cursor = System.Windows.Input.Cursors.Hand,
+            Background = new LinearGradientBrush(Color.FromRgb(0x2A, 0x16, 0x03), Color.FromRgb(0xB8, 0x5C, 0x00), 60), Child = panel,
+            Visibility = Visibility.Collapsed, ToolTip = "Ver os planos no site",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(card, "Verão: 20% de desconto no plano de 1 ano. Ver os planos no site");
+        card.MouseLeftButtonUp += (_, _) => Open(MBExtreme.Core.AppInfo.SiteUrl + BlackFriday.SitePath);
+        return card;
     }
 
     private static bool Dismissed(PromoStep step)

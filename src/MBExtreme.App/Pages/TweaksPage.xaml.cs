@@ -234,7 +234,7 @@ public partial class TweaksPage : UserControl
         if (_categories.Length > 1 && source.Count < AppServices.Tweaks.Count)
             RowsHost.Children.Add(new TextBlock
             {
-                Text = "Os ajustes de desempenho, jogos e rede fazem parte do plano Pro e aparecem aqui quando você assina.", Tag = "pro-note",
+                Text = "Os ajustes de desempenho, jogos e rede fazem parte dos planos pagos e aparecem aqui quando você assina.", Tag = "pro-note",
                 FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 8), Foreground = (Brush)FindResource("WarnBrush"),
             });
         foreach (var (tweak, applied) in states)

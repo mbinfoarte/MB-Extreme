@@ -104,10 +104,43 @@ internal static class ScreenTour
                 host.Content = null;
             }
         }
+        try { await PromoShotsAsync(window, folder); }
+        catch (Exception ex) { Log($"promoções: erro ({ex.GetType().Name}: {ex.Message})"); }
         try { await WidgetShotsAsync(folder, Log); }
         catch (Exception ex) { Log($"widget: erro ({ex.GetType().Name}: {ex.Message})"); }
         Log("Terminou");
         window.Close();
+    }
+
+    /// <summary>A faixa e o cartão do menu na promoção de verão.</summary>
+    private static async Task PromoShotsAsync(Window window, string folder)
+    {
+        var old = window.Content;
+        var content = new ContentControl { Content = new DashboardPage() };
+        var side = new StackPanel { Margin = new Thickness(10), VerticalAlignment = VerticalAlignment.Bottom };
+        var profile = new Border { Height = 48 };
+        side.Children.Add(profile);
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        NameScope.SetNameScope(grid, new NameScope());
+        grid.RegisterName("ProfileCard", profile);
+        Grid.SetColumn(content, 1);
+        grid.Children.Add(side);
+        grid.Children.Add(content);
+        window.Content = grid;
+        BlackFridayStrip.PreviewAt = new DateTimeOffset(2027, 1, 15, 12, 0, 0, TimeSpan.FromHours(-3));
+        try
+        {
+            _ = new BlackFridayStrip(grid, content);
+            await Task.Delay(4000);
+            Save(window, Path.Combine(folder, "800-promocao-verao.png"));
+        }
+        finally
+        {
+            BlackFridayStrip.PreviewAt = null;
+            window.Content = old;
+        }
     }
 
     /// <summary>O widget em cada lugar, fechado e com o painel, em fotos da tela inteira (mostram se ele encaixou na barra de tarefas).</summary>

@@ -95,6 +95,14 @@ internal static class ScreenTour
                     scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scroll.ViewportHeight - 60);
                     await Task.Delay(400);
                 }
+                if (key is "tweaks-game" or "tweaks-all" && host.Content is TweaksPage page)
+                {
+                    // os ajustes com um nível escolhido: cartões marcados e o Aplicar aceso
+                    scroll?.ScrollToTop();
+                    page.ShowLevel(MBExtreme.Core.Tweaks.TweakLevel.Advanced);
+                    await Task.Delay(600);
+                    Save(window, Path.Combine(folder, name + "-avancado.png"));
+                }
                 Log($"{name}: {shots} foto(s)");
             }
             catch (Exception ex)

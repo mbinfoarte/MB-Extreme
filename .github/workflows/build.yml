@@ -123,6 +123,10 @@ jobs:
         run: |
           $dir = "$env:RUNNER_TEMP\fotos"
           New-Item -ItemType Directory -Force $dir | Out-Null
+          foreach ($exe in "setup\MBExtreme-Setup.exe", "bootstrap\MBExtreme-Instalar.exe") {
+            $i = Start-Process -FilePath $exe -ArgumentList "--fotos", "`"$dir`"" -PassThru
+            if (-not $i.WaitForExit(90000)) { $i.Kill(); "As fotos de $exe passaram do tempo." }
+          }
           $p = Start-Process -FilePath out\MBExtreme.exe -ArgumentList "--fotos-das-telas", "`"$dir`"" -PassThru
           if (-not $p.WaitForExit(1380000)) { $p.Kill(); "O modo de fotos passou do tempo e foi fechado." }
           $log = Join-Path $env:APPDATA "MBExtreme\erro.log"

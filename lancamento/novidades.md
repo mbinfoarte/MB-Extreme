@@ -1,14 +1,3 @@
-- Controle: telas novas e mais simples. Um clique em Preparar agora instala o que falta.
-- Desempenho e latência: escolha controle, mouse, teclado, placa de vídeo ou USB e melhore todos de uma vez.
-- Mira do mouse: a mesma mira em todos os jogos, com o número pronto para copiar.
-- Trocar botões: clique em Trocar e aperte o botão no controle.
-- Perfis de jogos: 73 jogos com o que mudar dentro de cada um.
-- DLSS 5: mostra se a sua placa roda, como ligar e mede o FPS antes e depois.
-- Meus jogos: acha todos os jogos do PC sozinho, de qualquer loja, com capa, e já deixa cada um otimizado.
-- Modo Jogo: escolha Economia, Desempenho ou Competitivo uma vez. Ele liga e desliga sozinho.
-- Desempenho: FPS, travadas e o que segura o seu jogo numa tela só.
-- Ajustes para jogos: três níveis em botões grandes.
-- Ao vivo: tudo cabe na janela, sem barra de rolagem.
-- Central de Rede: as seções agora ficam no menu ao lado.
-- Promoção de verão com 20% no plano de 1 ano, de 05/01 a 31/01.
-- Conta e licença: nomes e botões aparecem inteiros.
+- Instalador novo: o PC vai sendo montado na tela e liga quando a instalação termina.
+- Ajustes e Otimizações: lista em colunas, com os níveis e o botão Aplicar sempre em cima.
+- Todos os ajustes em camadas: clique no título para abrir ou fechar cada uma.

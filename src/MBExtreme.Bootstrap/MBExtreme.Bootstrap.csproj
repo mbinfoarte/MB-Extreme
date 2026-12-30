@@ -32,6 +32,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- o mesmo desenho do instalador completo -->
+    <Compile Include="..\MBExtreme.Core\Setup\PcBuildScene.cs" Link="PcBuildScene.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="..\MBExtreme.App\Assets\logo.png" LogicalName="logo.png" Condition="Exists('..\MBExtreme.App\Assets\logo.png')" />
   </ItemGroup>
 

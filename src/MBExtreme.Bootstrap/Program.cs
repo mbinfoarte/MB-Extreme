@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using MBExtreme.Core.Setup;
 
 namespace MBExtreme.Bootstrap
 {
@@ -24,11 +25,12 @@ namespace MBExtreme.Bootstrap
         public const string ReleasesPage = "https://github.com/" + Repository + "/releases";
 
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Length == 2 && args[0] == "--fotos") { BootstrapForm.SavePhotos(args[1]); return; }
             Application.Run(new BootstrapForm());
         }
     }
@@ -41,7 +43,8 @@ namespace MBExtreme.Bootstrap
         private static readonly Color Accent = Color.FromArgb(255, 196, 0);
         private static readonly Color Muted = Color.FromArgb(160, 160, 168);
 
-        private readonly GearControl _gear = new GearControl();
+        private readonly PcControl _pc = new PcControl();
+        private readonly PictureBox _logo = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
         private readonly Label _title = new Label();
         private readonly Label _percent = new Label();
         private readonly Label _status = new Label();
@@ -58,7 +61,7 @@ namespace MBExtreme.Bootstrap
             Text = "Instalar o MB Extreme";
             FormBorderStyle = FormBorderStyle.None;   // sem a janela quadrada: cantos arredondados
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(400, 430);
+            ClientSize = new Size(720, 440);
             BackColor = Back;
             ForeColor = Color.White;
             Font = new Font("Segoe UI", 9.5f);
@@ -66,54 +69,56 @@ namespace MBExtreme.Bootstrap
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (ArgumentException) { }
 
             using (var stream = typeof(BootstrapForm).Assembly.GetManifestResourceStream("logo.png"))
-                if (stream != null) _gear.Logo = Image.FromStream(new MemoryStream(ReadAll(stream)));
-            _gear.SetBounds(105, 22, 190, 190);
-            _title.SetBounds(20, 222, 360, 34);
-            _title.TextAlign = ContentAlignment.MiddleCenter;
-            _title.Font = new Font("Segoe UI Semibold", 16f);
+                if (stream != null) _logo.Image = Image.FromStream(new MemoryStream(ReadAll(stream)));
+            _pc.SetBounds(18, 20, 340, 400);
+            _logo.SetBounds(388, 52, 54, 54);
+            _title.SetBounds(384, 118, 310, 44);
+            _title.TextAlign = ContentAlignment.MiddleLeft;
+            _title.Font = new Font("Segoe UI", 18f, FontStyle.Bold);
             _title.ForeColor = Color.White;
 
-            _status.SetBounds(28, 266, 284, 24);
-            _status.TextAlign = ContentAlignment.MiddleLeft;
-            _percent.SetBounds(312, 266, 60, 24);
-            _percent.TextAlign = ContentAlignment.MiddleRight;
+            _percent.SetBounds(382, 160, 310, 66);
+            _percent.TextAlign = ContentAlignment.MiddleLeft;
             _percent.ForeColor = Accent;
-            _percent.Font = new Font("Segoe UI Semibold", 9.5f);
-            _bar.SetBounds(28, 296, 344, 3);
+            _percent.Font = new Font("Segoe UI", 40f, FontStyle.Bold);
+            _status.SetBounds(385, 230, 305, 26);
+            _status.TextAlign = ContentAlignment.MiddleLeft;
+            _status.Font = new Font("Segoe UI Semibold", 11f);
+            _bar.SetBounds(388, 262, 300, 7);
             _bar.BackColor = Surface;
             _bar.Paint += PaintBar;
-            _detail.SetBounds(28, 306, 344, 58);
+            _detail.SetBounds(385, 278, 305, 62);
             _detail.ForeColor = Muted;
-            _detail.Font = new Font("Segoe UI", 8.75f);
+            _detail.Font = new Font("Segoe UI", 9.5f);
 
             StyleButton(_action, primary: true);
-            _action.SetBounds(232, 374, 140, 34);
+            _action.SetBounds(388, 352, 145, 40);
             _action.Click += (s, e) => { if (_working) _cts.Cancel(); else if (_cts.IsCancellationRequested) Close(); else Start(); };
             StyleButton(_site, primary: false);
-            _site.SetBounds(28, 374, 140, 34);
+            _site.SetBounds(543, 352, 145, 40);
             _site.Text = "Baixar pelo site";
             _site.Visible = false;
             _site.Click += (s, e) => OpenUrl(Program.ReleasesPage);
 
             // o X fica sempre: a janela não tem mais a barra do Windows
-            var close = new Button { Text = "✕", Bounds = new Rectangle(358, 8, 34, 34), AccessibleName = "Fechar" };
+            var close = new Button { Text = "✕", Bounds = new Rectangle(676, 10, 34, 34), AccessibleName = "Fechar" };
             StyleButton(close, primary: false);
             close.FlatAppearance.BorderSize = 0;
             close.ForeColor = Muted;
             close.Click += (s, e) => Close();
 
-            Controls.AddRange(new Control[] { close, _gear, _title, _status, _percent, _bar, _detail, _site, _action });
-            foreach (Control part in new Control[] { this, _gear, _title, _status, _detail }) part.MouseDown += Drag;
+            Controls.AddRange(new Control[] { close, _pc, _logo, _title, _status, _percent, _bar, _detail, _site, _action });
+            foreach (Control part in new Control[] { this, _pc, _logo, _title, _status, _detail }) part.MouseDown += Drag;
             Load += (s, e) => Round();
             Resize += (s, e) => Round();
-            Shown += (s, e) => Start();
+            Shown += (s, e) => { if (!_photo) Start(); };
             FormClosing += (s, e) => _cts.Cancel();
         }
 
         private void Round()
         {
             if (ClientSize.Width < 1) return;
-            int d = 44 * ClientSize.Width / 400;   // acompanha a escala da tela
+            int d = 44 * ClientSize.Width / 720;   // acompanha a escala da tela
             using (var path = new GraphicsPath())
             {
                 path.AddArc(0, 0, d, d, 180, 90);
@@ -159,7 +164,7 @@ namespace MBExtreme.Bootstrap
         {
             int w = (int)Math.Round(_bar.Width * Math.Max(0, Math.Min(1, _progress)));
             if (w <= 0) return;
-            using (var brush = new SolidBrush(Accent))
+            using (var brush = new LinearGradientBrush(new Rectangle(0, 0, w, _bar.Height), Accent, Color.FromArgb(255, 138, 0), 0f))
                 e.Graphics.FillRectangle(brush, 0, 0, w, _bar.Height);
         }
 
@@ -171,12 +176,39 @@ namespace MBExtreme.Bootstrap
             _progress = progress;
             _percent.Text = _working ? $"{Math.Round(progress * 100)}%" : "";
             _bar.Invalidate();
+            if (_working) _pc.Percent = progress * 100;
         }
+
+        /// <summary>Fotos da janela para conferir a versão (--fotos pasta). Não baixa nada.</summary>
+        public static void SavePhotos(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            foreach (bool failed in new[] { false, true })
+                using (var form = new BootstrapForm { _photo = true })
+                {
+                    form.Show();
+                    if (failed) form.Fail("Sem conexão com o servidor.", "Confira a sua internet e clique em Tentar de novo. Se continuar, use Baixar pelo site.");
+                    else
+                    {
+                        form._working = true;
+                        form._title.Text = "Baixando o MB Extreme";
+                        form._action.Text = "Cancelar";
+                        form.SetStatus("Baixando a versão 149", "124,0 de 200,3 MB · 21,4 MB/s · faltam 4 s", .62);
+                    }
+                    Application.DoEvents();
+                    using (var image = new Bitmap(form.Width, form.Height))
+                    {
+                        form.DrawToBitmap(image, new Rectangle(0, 0, form.Width, form.Height));
+                        image.Save(Path.Combine(folder, failed ? "instalador-pequeno-2-erro.png" : "instalador-pequeno-1-baixando.png"));
+                    }
+                }
+        }
+
+        private bool _photo;
 
         private async void Start()
         {
             _working = true;
-            _gear.Spinning = true;
             _title.Text = "Baixando o MB Extreme";
             _site.Visible = false;
             _action.Text = "Cancelar";
@@ -212,7 +244,6 @@ namespace MBExtreme.Bootstrap
         private void Fail(string status, string detail)
         {
             _working = false;
-            _gear.Spinning = false;
             _title.Text = "Não deu para baixar";
             SetStatus(status, detail, 0);
             _action.Text = _cts.IsCancellationRequested ? "Fechar" : "Tentar de novo";
@@ -298,61 +329,81 @@ namespace MBExtreme.Bootstrap
         }
     }
 
-    /// <summary>Engrenagem amarela com o logo: a de fora gira e o anel de dentro gira ao contrário.</summary>
-    internal sealed class GearControl : Control
+    /// <summary>O gabinete vazio: o lugar de cada peça acende conforme o download anda. O instalador completo monta as peças.</summary>
+    internal sealed class PcControl : Control
     {
-        private const int Teeth = 14;
-        private readonly System.Windows.Forms.Timer _timer = new System.Windows.Forms.Timer { Interval = 30 };
-        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private double _percent;
 
-        public Image Logo { get; set; }
-
-        /// <summary>Gira só enquanto trabalha (e se as animações do Windows estiverem ligadas).</summary>
-        public bool Spinning { set { _timer.Enabled = value && SystemInformation.IsMenuAnimationEnabled; Invalidate(); } }
-
-        public GearControl()
+        public double Percent
         {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            _timer.Tick += (s, e) => Invalidate();
+            set
+            {
+                if (Math.Abs(value - _percent) < .25) return;
+                _percent = value;
+                Invalidate();
+            }
         }
 
-        protected override void Dispose(bool disposing)
+        public PcControl()
         {
-            if (disposing) _timer.Dispose();
-            base.Dispose(disposing);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            double t = _clock.Elapsed.TotalSeconds;
-            float scale = Math.Min(Width, Height) / 300f;
-            var origin = new Matrix();
-            origin.Translate(Width / 2f, Height / 2f);
-            origin.Scale(scale, scale);
-
-            g.Transform = origin;
-            g.RotateTransform((float)(t / 7 % 1 * 360));
-            var points = new List<PointF>();
-            for (int i = 0; i < Teeth; i++)
-                foreach (var corner in new[] { new[] { 0.0, 118 }, new[] { .12, 143 }, new[] { .42, 143 }, new[] { .54, 118 } })
+            g.ScaleTransform((float)(Width / PcBuildScene.Width), (float)(Height / PcBuildScene.Height));
+            foreach (var s in PcBuildScene.BuildDownload(_percent))
+                using (var path = Outline(s))
                 {
-                    double angle = (i + corner[0]) / Teeth * 2 * Math.PI;
-                    points.Add(new PointF((float)(corner[1] * Math.Cos(angle)), (float)(corner[1] * Math.Sin(angle))));
+                    if (path == null) continue;
+                    if (s.Kind == PcShapeKind.Glow)
+                    {
+                        using (var glow = new PathGradientBrush(path) { CenterColor = ToColor(s.Fill), SurroundColors = new[] { Color.FromArgb(0, ToColor(s.Fill)) } })
+                            g.FillPath(glow, path);
+                        continue;
+                    }
+                    if (s.Fill >> 24 != 0) using (var brush = new SolidBrush(ToColor(s.Fill))) g.FillPath(brush, path);
+                    if (s.Stroke >> 24 != 0)
+                        using (var pen = new Pen(ToColor(s.Stroke), (float)s.Thickness) { LineJoin = LineJoin.Round })
+                        {
+                            if (s.Dashed) pen.DashPattern = new[] { 3f, 3f };
+                            g.DrawPath(pen, path);
+                        }
                 }
-            using (var yellow = new SolidBrush(Color.FromArgb(255, 196, 0))) g.FillPolygon(yellow, points.ToArray());
-            using (var ring = new Pen(Color.FromArgb(199, 148, 0), 3)) g.DrawEllipse(ring, -106, -106, 212, 212);
-            using (var dark = new SolidBrush(Color.FromArgb(11, 11, 12))) g.FillEllipse(dark, -92, -92, 184, 184);
+        }
 
-            g.Transform = origin;
-            g.RotateTransform((float)(-t / 4 % 1 * 360));
-            using (var dash = new Pen(Color.FromArgb(190, 255, 196, 0), 2.5f) { DashPattern = new[] { 36f, 14f, 8f, 14f } }) g.DrawEllipse(dash, -80, -80, 160, 160);
+        private static Color ToColor(uint c) { return Color.FromArgb(unchecked((int)c)); }
 
-            g.Transform = origin;
-            if (Logo != null) g.DrawImage(Logo, -54, -54, 108, 108);
-            origin.Dispose();
+        private static GraphicsPath Outline(PcShape s)
+        {
+            float x = (float)s.X, y = (float)s.Y, w = (float)s.Width, h = (float)s.Height, r = (float)s.Radius;
+            var path = new GraphicsPath();
+            switch (s.Kind)
+            {
+                case PcShapeKind.Circle:
+                case PcShapeKind.Glow:
+                    path.AddEllipse(x - r, y - r, 2 * r, 2 * r);
+                    return path;
+                case PcShapeKind.Rect:
+                    if (r <= 0) { path.AddRectangle(new RectangleF(x, y, w, h)); return path; }
+                    path.AddArc(x, y, 2 * r, 2 * r, 180, 90);
+                    path.AddArc(x + w - 2 * r, y, 2 * r, 2 * r, 270, 90);
+                    path.AddArc(x + w - 2 * r, y + h - 2 * r, 2 * r, 2 * r, 0, 90);
+                    path.AddArc(x, y + h - 2 * r, 2 * r, 2 * r, 90, 90);
+                    path.CloseFigure();
+                    return path;
+                case PcShapeKind.Poly:
+                    var points = new PointF[s.Points.Length / 2];
+                    for (int i = 0; i < points.Length; i++) points[i] = new PointF((float)s.Points[2 * i], (float)s.Points[2 * i + 1]);
+                    path.AddLines(points);
+                    if (s.Closed) path.CloseFigure();
+                    return path;
+                default:   // o texto só aparece com a peça montada, no instalador completo
+                    path.Dispose();
+                    return null;
+            }
         }
     }
 }

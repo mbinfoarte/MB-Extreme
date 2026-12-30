@@ -10,7 +10,7 @@ public static class TweakFilter
 {
     public static readonly IReadOnlyList<(TweakGoal Goal, string Title)> Goals = new[]
     {
-        (TweakGoal.None, "Todos"),
+        (TweakGoal.None, "Todos os assuntos"),
         (TweakGoal.FpsLatency, "FPS e latência"),
         (TweakGoal.Network, "Rede e ping"),
         (TweakGoal.QualityOfLife, "Qualidade de vida"),
@@ -46,6 +46,21 @@ public static class TweakSelection
 {
     /// <summary>Texto da barra de aplicar: "1 mudança", "3 mudanças".</summary>
     public static string PendingText(int count) => count == 1 ? "1 mudança" : $"{count} mudanças";
+
+    /// <summary>Botão de aplicar, que fica sempre em cima: "Aplicar", "Aplicar 1 ajuste", "Aplicar 5 ajustes".</summary>
+    public static string ApplyText(int count) => count switch { 0 => "Aplicar", 1 => "Aplicar 1 ajuste", _ => $"Aplicar {count} ajustes" };
+
+    /// <summary>Colunas da lista de ajustes para a largura disponível: três na janela comum e quatro na tela cheia.</summary>
+    public static int Columns(double width) => width switch { < 520 => 1, < 780 => 2, < 1200 => 3, _ => 4 };
+
+    /// <summary>O que cada cartão de nível diz embaixo do nome. Sem nível = "Todos".</summary>
+    public static string LevelCardText(TweakLevel? level) => level switch
+    {
+        TweakLevel.Basic => "Só o que é seguro",
+        TweakLevel.Advanced => "Seguros e moderados",
+        TweakLevel.Extreme => "Inclui risco alto",
+        _ => "Ver a lista completa",
+    };
 
     public static string LevelTitle(TweakLevel level) => level switch
     {

@@ -97,6 +97,9 @@ public partial class DashboardPage : UserControl
             LiveTitle.Text = "Ao vivo";
             LiveTitle.FontSize = 22;
             LiveTitle.Margin = new Thickness(2, 0, 0, 0);
+            // os gráficos pequenos de cada peça ficam nos detalhes (clique no cartão): aqui tudo cabe na janela
+            CpuUseChart.Visibility = GpuUseChart.Visibility = RamChart.Visibility = Visibility.Collapsed;
+            LiveScroll.SizeChanged += (_, _) => FitToWindow(true);
         }
         else
         {
@@ -144,6 +147,42 @@ public partial class DashboardPage : UserControl
             await UpdateAsync();
         };
         Unloaded += (_, _) => _timer.Stop();
+    }
+
+    private double _fitContent;
+
+    /// <summary>
+    /// Ao vivo sem barra de rolagem: escolhe a maior escala em que tudo cabe (de 125% a 70%) e dá aos gráficos a altura que sobrar.
+    /// A barra só volta em janelas muito pequenas, onde a letra ficaria ilegível.
+    /// </summary>
+    private void FitToWindow(bool resized)
+    {
+        if (!_live || LiveScroll.ActualHeight < 50 || LiveScroll.ActualWidth < 50) return;
+        // sem mudança na janela, só refaz quando o conteúdo mudou de altura (núcleos, módulos ou ventoinhas que apareceram)
+        if (!resized && Math.Abs(LiveScroll.ExtentHeight - _fitContent) < 2) return;
+        const double netChart = 110, powerChart = 110;
+        NetChartHost.Height = netChart;
+        PowerChartHost.Height = powerChart;
+        double width = LiveScroll.ActualWidth, height = LiveScroll.ActualHeight - 2;
+        double scale = 0.7, needed = 0;
+        for (double s = 1.25; s > 0.69; s -= 0.05)
+        {
+            scale = s;
+            RootStack.LayoutTransform = Math.Abs(s - 1) < 0.01 ? Transform.Identity : new ScaleTransform(s, s);
+            RootStack.Measure(new Size(width, double.PositiveInfinity));
+            needed = RootStack.DesiredSize.Height;
+            if (needed <= height) break;
+        }
+        bool fits = needed <= height;
+        LiveScroll.VerticalScrollBarVisibility = fits ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+        if (fits)
+        {
+            double extra = Math.Min(260, (height - needed) / scale);
+            NetChartHost.Height = netChart + extra;
+            PowerChartHost.Height = powerChart + extra;
+        }
+        LiveScroll.UpdateLayout();
+        _fitContent = LiveScroll.ExtentHeight;
     }
 
     private static bool _autoAnalyzed;
@@ -346,6 +385,7 @@ public partial class DashboardPage : UserControl
             var sensors = await AppServices.Sensors;
             var snapshot = await Task.Run(sensors.Read);
             UpdateSensors(snapshot);
+            FitToWindow(false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or AggregateException)
         {

@@ -16,7 +16,14 @@ public sealed record SensorTrack(string Name, string Unit, double[] Values)
 
 /// <summary>Sessão de análise de um jogo: medidas, série de tempos de quadro (reduzida), FPS por segundo e sensores.</summary>
 public sealed record FpsSession(
-    DateTime When, string Game, string? Label, FrameMetrics Metrics, double[] FrameMs, double[] FpsSeries, IReadOnlyList<SensorTrack> Sensors, double WarmupSeconds, string? Gpu = null);
+    DateTime When, string Game, string? Label, FrameMetrics Metrics, double[] FrameMs, double[] FpsSeries, IReadOnlyList<SensorTrack> Sensors, double WarmupSeconds, string? Gpu = null)
+{
+    /// <summary>Quanto tempo (%) cada peça segurou o FPS (null nas medições antigas).</summary>
+    public Dictionary<Bottleneck.BottleneckKind, double>? Limits { get; init; }
+    /// <summary>Quem mais segurou, em texto, e o que fazer.</summary>
+    public string? Primary { get; init; }
+    public string[]? Advice { get; init; }
+}
 
 /// <summary>Vai juntando as leituras dos sensores (uma por segundo) e entrega uma curva por sensor que tenha leitura.</summary>
 public sealed class SensorRecorder

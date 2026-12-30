@@ -56,6 +56,8 @@ public sealed class AppSettings
     public string? ProcessProfile { get; set; }
     /// <summary>Modo do PC escolhido no widget (Normal, Gamer, Turbo, Silencioso).</summary>
     public string? PcMode { get; set; }
+    /// <summary>"Mostrar FPS no jogo": o contador aparece quando um jogo abre (aba Desempenho).</summary>
+    public bool OverlayOnGames { get; set; }
     /// <summary>Mede FPS e gargalo sozinho sempre que um jogo abre pelo Jogar da biblioteca.</summary>
     public bool AutoMeasureGames { get; set; } = true;
     /// <summary>Jogos (ids da biblioteca) com o contador na tela ligado.</summary>

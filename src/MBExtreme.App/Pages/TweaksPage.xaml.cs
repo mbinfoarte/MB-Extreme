@@ -40,6 +40,76 @@ public partial class TweaksPage : UserControl
         SearchHost.Child = searchBox;
     }
 
+    private bool _games;
+    private readonly List<(TweakLevel Level, Border Card, TextBlock Title)> _levelCards = new();
+
+    /// <summary>
+    /// Molde da aba Ajustes da Biblioteca de Jogos: três cartões grandes de nível, a barra de Aplicar logo abaixo e, no fim da linha
+    /// da busca, as ferramentas que ficam dentro dela (Assistente, latência e Jogos e energia).
+    /// </summary>
+    internal TweaksPage ForGames()
+    {
+        _games = true;
+        PageStack.Margin = new Thickness(40, 18, 40, 24);
+        LevelHost.Visibility = Visibility.Collapsed;
+        SearchHost.Margin = new Thickness(0);
+
+        var cards = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, -12, 12) };
+        foreach (var (level, text) in new[]
+        {
+            (TweakLevel.Basic, "Só ajustes seguros. Bom para qualquer PC."), (TweakLevel.Advanced, "Seguros e moderados. Mais desempenho."),
+            (TweakLevel.Extreme, "Todos, incluindo os de risco alto. Confira a lista antes."),
+        })
+        {
+            var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.Bold };
+            var body = new StackPanel();
+            body.Children.Add(title);
+            body.Children.Add(new TextBlock { Text = text, FontSize = 13, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("MutedBrush") });
+            var button = new Button
+            {
+                Content = body, Style = (Style)FindResource("GhostButton"), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top,
+                Padding = new Thickness(20, 16, 20, 16), HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            System.Windows.Automation.AutomationProperties.SetName(button, "Nível " + TweakSelection.LevelTitle(level));
+            var frame = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(2), Margin = new Thickness(0, 0, 12, 0), Child = button };
+            button.Click += (_, _) => MarkLevel(level);
+            _levelCards.Add((level, frame, title));
+            cards.Children.Add(frame);
+        }
+        int at = PageStack.Children.IndexOf(ToolsRow);
+        PageStack.Children.Insert(at, cards);
+
+        // a barra de Aplicar sobe para baixo dos cartões
+        ((Panel)ApplyBar.Parent).Children.Remove(ApplyBar);
+        ApplyBar.Margin = new Thickness(0, 0, 0, 12);
+        PageStack.Children.Insert(at + 1, ApplyBar);
+
+        var tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        foreach (var (key, name, hint) in NavigationMap.GameTools)
+        {
+            var open = new Button
+            {
+                Content = name, ToolTip = hint, Style = (Style)FindResource("GhostButton"), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0),
+            };
+            open.Click += (_, _) => MainWindow.Current?.Go(key);
+            tools.Children.Add(open);
+        }
+        PageStack.Children.Insert(at + 2, tools);
+        PaintLevels();
+        return this;
+    }
+
+    private void PaintLevels()
+    {
+        foreach (var (level, card, title) in _levelCards)
+        {
+            bool on = _level == level;
+            title.Text = (on ? "✓ " : "") + TweakSelection.LevelTitle(level);
+            card.BorderBrush = on ? (Brush)FindResource("AccentBrush") : Brushes.Transparent;
+            card.Background = on ? new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xC4, 0x00)) : Brushes.Transparent;
+        }
+    }
+
     private TextBox SearchBox { get; set; } = new();
     private TweakLevel? _level;
 
@@ -77,13 +147,13 @@ public partial class TweaksPage : UserControl
     {
         int pending = _states.Count(x => _boxes.TryGetValue(x.Tweak, out var box) && (box.IsChecked == true) != (x.Applied == true));
         ApplyBar.Visibility = pending > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PendingText.Text = TweakSelection.PendingText(pending);
+        PendingText.Text = !_games ? TweakSelection.PendingText(pending) : pending == 1 ? "1 ajuste pronto para aplicar" : $"{pending} ajustes prontos para aplicar";
     }
 
     private void UpdateCounter()
     {
         string counter = TweakFilter.Counter(_states.Count(x => x.Applied == true), _states.Count);
-        CounterText.Text = _level is { } level ? counter + " · " + TweakSelection.LevelHint(level) : counter;
+        CounterText.Text = _level is { } level && !_games ? counter + " · " + TweakSelection.LevelHint(level) : counter;
     }
 
     private void DiscardButton_Click(object sender, RoutedEventArgs e)
@@ -91,6 +161,7 @@ public partial class TweaksPage : UserControl
         StatusText.Text = "Marcações descartadas: a lista mostra como o PC está agora.";
         _level = null;
         foreach (var level in LevelHost.Children.OfType<RadioButton>()) level.IsChecked = false;
+        PaintLevels();
         StatusText.Foreground = (Brush)FindResource("MutedBrush");
         BuildRows();
     }
@@ -124,6 +195,7 @@ public partial class TweaksPage : UserControl
             if (on) marked++;
         }
         _level = level;
+        PaintLevels();
         UpdateCounter();
         UpdatePending();
         StatusText.Text = level == TweakLevel.Extreme ? "Extreme inclui ajustes de risco alto. Confira a lista antes de aplicar." : "";

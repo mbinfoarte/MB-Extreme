@@ -288,6 +288,7 @@ public partial class MainWindow : Window
 
     internal void Go(string key, bool autoStart = false, bool deep = false)
     {
+        if (NavigationMap.MovedTo.TryGetValue(key, out string? moved)) key = moved;
         string? sideKey = key == "home" ? "home" : NavigationMap.SideKeyOf(key);
 
         _suppressNav = true;
@@ -351,11 +352,64 @@ public partial class MainWindow : Window
         {
             var a = area;
             var items = new StackPanel { Visibility = Visibility.Collapsed };
-            foreach (var item in area.Items) AddNavItem(items, item.Key, item.Title, item.Icon);
+            foreach (var item in area.Items)
+            {
+                AddNavItem(items, item.Key, item.Title, item.Icon);
+                if (item.Key == "netcenter") items.Children.Add(NetSections());
+            }
             NavPanel.Children.Add(items);
             _areas[area] = (AddRail(area == NavigationMap.Areas[^1] ? RailBottom : RailPanel, area.Short, area.Icon, area.Title, () => OpenArea(a)), items);
         }
         SyncMenu("home", "home");
+    }
+
+    private readonly Dictionary<string, (RadioButton Radio, TextBlock Lock)> _netSections = new();
+    private bool _netSeen;
+
+    /// <summary>As seções da Central de Rede, recuadas logo abaixo dela na coluna.</summary>
+    private StackPanel NetSections()
+    {
+        var panel = new StackPanel { Margin = new Thickness(26, 0, 0, 6) };
+        foreach (var (key, title) in MBExtreme.Core.NetDiag.NetCenterMenu.Sections)
+        {
+            string k = key;
+            var row = new DockPanel();
+            var locked = new TextBlock { Text = "\uE72E", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = IconActive };
+            DockPanel.SetDock(locked, Dock.Right);
+            row.Children.Add(locked);
+            row.Children.Add(new TextBlock { Text = title, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+            var radio = new RadioButton { GroupName = "net-sections", Style = (Style)FindResource("SideItem"), Padding = new Thickness(10, 6, 6, 6), Content = row, ToolTip = title };
+            System.Windows.Automation.AutomationProperties.SetName(radio, title);
+            radio.Click += (_, _) =>
+            {
+                OpenFromMenu("netcenter");
+                if (_inner.TryGetValue("netcenter", out var net) && net is NetCenterPage center) center.Open(k);
+            };
+            _netSections[key] = (radio, locked);
+            panel.Children.Add(radio);
+        }
+        PaintNetLocks();
+        return panel;
+    }
+
+    private void PaintNetLocks()
+    {
+        foreach (var (key, (_, locked)) in _netSections)
+            locked.Visibility = MBExtreme.Core.Licensing.NetCenterAccess.Allows(AppServices.License.EffectivePlan, MBExtreme.Core.Licensing.NetCenterAccess.SectionPlan(key)) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>A Central de Rede mudou de seção (ou acabou de medir): acende o item da coluna e atualiza o quadro da rede no pé dela.</summary>
+    internal void NetSectionShown(string section, MBExtreme.Core.NetDiag.NetIface? net)
+    {
+        PaintNetLocks();
+        foreach (var (key, (radio, _)) in _netSections) radio.IsChecked = key == section;
+        _netSeen = true;
+        NetBoxTitle.Text = net is null ? "Rede: não testada" : net.Up ? "Rede: conectada" : "Rede: desligada";
+        NetBoxTitle.Foreground = (Brush)FindResource(net is { Up: true } ? "OkBrush" : "WarnBrush");
+        NetBoxText.Visibility = net is null ? Visibility.Collapsed : Visibility.Visible;
+        if (net is not null)
+            NetBoxText.Text = "IP: " + string.Join(", ", net.Ipv4.Take(1)) + "\nRoteador: " + string.Join(", ", net.Gateways.Take(1)) + "\nDNS: " + string.Join(" / ", net.Dns.Take(2));
+        if (_area?.Items.Any(i => i.Key == "netcenter") == true && !_finding && !_account) NetBox.Visibility = Visibility.Visible;
     }
 
     private RadioButton AddRail(Panel host, string label, string glyph, string tip, Action open)
@@ -385,7 +439,8 @@ public partial class MainWindow : Window
         // já está nesta área: só fecha a busca, sem sair da tela aberta
         if (!_account && _area == area && _current is not null && NavigationMap.AreaOf(NavigationMap.SideKeyOf(_current)) == area) { CloseMenuSearch(); return; }
         string key = area.Items.FirstOrDefault(i => i.Key != "admin")?.Key ?? area.Items[0].Key;
-        if (AppServices.Settings.MenuLast.TryGetValue(area.Title, out string? last)
+        // Jogos abre sempre na Biblioteca; as outras áreas voltam no último módulo usado
+        if (area.Title != "Jogos" && AppServices.Settings.MenuLast.TryGetValue(area.Title, out string? last)
             && _areas[area].Items.Children.OfType<RadioButton>().Any(r => (string?)r.Tag == last && r.Visibility == Visibility.Visible)) key = last;
         OpenFromMenu(key);
     }
@@ -418,6 +473,8 @@ public partial class MainWindow : Window
             rail.IsChecked = on && !_finding;
             items.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         }
+        if (sideKey != "netcenter") foreach (var (_, (radio, _)) in _netSections) radio.IsChecked = false;
+        NetBox.Visibility = !_finding && !_account && _netSeen && _area?.Items.Any(i => i.Key == "netcenter") == true ? Visibility.Visible : Visibility.Collapsed;
         AccountRing.BorderBrush = _account && !_finding ? (Brush)FindResource("AccentBrush") : Brushes.Transparent;
         ColumnTitle.Text = _finding ? "Buscar" : _account ? "Minha conta" : _area?.Title ?? "";
         SearchBox.Visibility = SearchResults.Visibility = _finding ? Visibility.Visible : Visibility.Collapsed;
@@ -756,8 +813,7 @@ public partial class MainWindow : Window
         "sysinfo" => new SystemInfoPage(),
         "bench" => new BenchmarkPage(),
         "stress" => new StressPage(),
-        "fps" => new FpsPage(),
-        "gamefps" => new GameFpsPage(),
+        "gamefps" or "fps" or "bottleneck" => new GameFpsPage(),   // Desempenho: medir, gargalo e FPS no jogo numa tela só
         "record" => new StudioPage(),
         "shorts" => new ShortsPage(),
         "storage" => new DisksPage(actions: true),   // antiga aba "Saúde, desfragmentar e TRIM": hoje é Meus discos
@@ -845,8 +901,6 @@ public partial class MainWindow : Window
         "latency" => new LatencyPage(),
         "gameboost" => new GameBoostPage(),
         "gamelibrary" => new GameLibraryPage(),
-        "games-home" => new GamesHomePage(),
-        "bottleneck" => new BottleneckPage(),
         "gameadvisor" => new GameAdvisorPage(),
         "wifi" => new WifiPage(),
         "visual" => new TweaksPage("Efeitos visuais",
@@ -855,9 +909,9 @@ public partial class MainWindow : Window
         "tweaks-perf" => new TweaksPage("Desempenho",
             "Prioridade de CPU, plano de energia e serviços.",
             TweakCategory.Performance),
-        "tweaks-game" => new TweaksPage("Jogos e GPU",
-            "Prioridade, gravação em segundo plano, energia e agendamento de GPU.",
-            TweakCategory.Gaming),
+        "tweaks-game" => new TweaksPage("Ajustes para jogos",
+            "Escolha um nível e clique em Aplicar.",
+            TweakCategory.Gaming).ForGames(),
         "weekly" => new WeeklyPage(),
         "fans" => new FansPage(),
         "rgb" => new RgbPage(),

@@ -43,7 +43,7 @@ internal static class NavigationMap
         }),
         new("games", "Jogos", "Sua biblioteca, o Modo Jogo e o que limita o seu FPS.", "\uE7FC", new Tile[]
         {
-            new("gamelibrary", "Biblioteca de jogos", "Seus jogos instalados, com Modo Jogo e prioridade por jogo.", "\uE7FC", ""),
+            new("gamelibrary", "Biblioteca de jogos", "Todos os jogos do PC, já otimizados: é só jogar.", "\uE7FC", ""),
             new("gameboost", "Modo Jogo", "Prepara o PC quando um jogo abre.", "\uE7FC", ""),
             new("gameadvisor", "Assistente de jogo", "Configurações ideais para o seu hardware.", "\uE770", ""),
             new("bottleneck", "Monitor de gargalos", "O que limita o seu FPS: placa, processador, memória, disco ou calor.", "\uE9D9", ""),
@@ -150,9 +150,10 @@ internal static class NavigationMap
         }),
         new("Jogos", new SideItem[]
         {
-            new("bench", "Benchmark", "\uEC4A"),
+            // ordem pedida pelo dono (exceção à ordem alfabética): a Biblioteca é a porta de entrada
             new("hub-games", "Biblioteca de Jogos", "\uE8F1"),
             new("hub-control", "Controle", "\uE7FC"),
+            new("bench", "Benchmark", "\uEC4A"),
         }),
         new("Manutenção", new SideItem[]
         {
@@ -243,11 +244,9 @@ internal static class NavigationMap
         ["hub-seguranca"] = new[] { ("Proteção do Windows", "security"), ("Pontos de restauração", "restorepoints"), ("Central Desfazer", "undo") },
         ["hub-format"] = new[] { ("Pós-Formatação", "postinstall"), ("Criar ISO", "iso-create"), ("Reinstalar sem pendrive", "reinstall"), ("Backup para formatar", "formatbackup"), ("Atendimento técnico", "service") },
         ["hub-sobre"] = new[] { ("Sobre", "about"), ("Sugestões", "suggest") },
-        // Biblioteca de Jogos: Início primeiro e as abas na ordem do uso; dentro de Desempenho e Ajustes, ordem alfabética.
+        // Biblioteca de Jogos: quatro abas na ordem do uso. O Assistente, a latência e Jogos e energia abrem de dentro de Ajustes.
         // As telas continuam também nos grupos Otimizar e Testes e hardware do Painel, para quem procura por lá.
-        ["hub-games"] = new[] { ("Início", "games-home"), ("Meus jogos", "gamelibrary"), ("Modo Jogo", "gameboost"), ("Desempenho", "hub-games-perf"), ("Ajustes", "hub-games-tune") },
-        ["hub-games-perf"] = new[] { ("Medir FPS", "gamefps"), ("Monitor de gargalos", "bottleneck"), ("Painel de FPS", "fps") },
-        ["hub-games-tune"] = new[] { ("Ajustes para jogos", "tweaks-game"), ("Assistente de jogo", "gameadvisor"), ("Diagnóstico de latência", "latency"), ("Jogos e energia", "gamesettings") },
+        ["hub-games"] = new[] { ("Ajustes", "tweaks-game"), ("Modo Jogo", "gameboost"), ("Meus jogos", "gamelibrary"), ("Desempenho", "gamefps") },
     };
 
     /// <summary>
@@ -275,10 +274,8 @@ internal static class NavigationMap
         ["security"] = ("\uE72E", "antivírus e firewall"), ["restorepoints"] = ("\uE81C", "voltar o Windows"), ["undo"] = ("\uE7A7", "desfazer ajustes"),
         ["postinstall"] = ("\uE896", "Windows novo pronto"), ["iso-create"] = ("\uE958", "a sua ISO do Windows"), ["reinstall"] = ("\uE777", "instalar pelo próprio disco"), ["formatbackup"] = ("\uE74E", "drivers e Wi-Fi"),
         ["support"] = ("\uE716", "acesso remoto"), ["service"] = ("\uE90F", "clientes, visitas e selo"), ["admin-site"] = ("\uE774", "painel do site"), ["admin-live"] = ("\uE8F2", "quem pediu ajuda"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
-        ["bottleneck"] = ("\uE9D9", "o que segura o FPS"), ["gamefps"] = ("\uE7FC", "FPS e 1% low"),
-        ["games-home"] = ("\uE80F", "último jogo e atalhos"), ["gamelibrary"] = ("\uE7FC", "seus jogos instalados"), ["gameboost"] = ("\uE945", "prepara o PC para jogar"),
-        ["hub-games-perf"] = ("\uE9D9", "FPS e gargalos"), ["hub-games-tune"] = ("\uE713", "ajustes do Windows para jogos"), ["fps"] = ("\uE7F4", "FPS por cima do jogo"),
-        ["tweaks-game"] = ("\uE713", "prioridade e energia"), ["gameadvisor"] = ("\uE770", "o ideal para o seu PC"), ["latency"] = ("\uE9D9", "micro-travadas"), ["gamesettings"] = ("\uE713", "Modo de Jogo e GPU"),
+        ["tweaks-game"] = ("\uE713", "otimizar o PC para jogos"), ["gameboost"] = ("\uE945", "escolha o modo"),
+        ["gamelibrary"] = ("\uE7FC", "achados sozinhos"), ["gamefps"] = ("\uE9D9", "medir FPS e gargalo"),
     };
 
     /// <summary>
@@ -288,6 +285,18 @@ internal static class NavigationMap
     public static IReadOnlyDictionary<string, string> NetCenterSections { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["dns"] = "dns", ["net-tweaks"] = "net-tweaks", ["netanalyzer"] = "pingroute", ["speedtest"] = "overview", ["wifi"] = "overview",
+    };
+
+    /// <summary>Telas que viraram parte de outra: a chave antiga (busca, Painel, atalhos) abre a tela nova.</summary>
+    public static IReadOnlyDictionary<string, string> MovedTo { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["bottleneck"] = "gamefps", ["fps"] = "gamefps",
+    };
+
+    /// <summary>Ferramentas que abrem de dentro de Biblioteca de Jogos › Ajustes (em ordem alfabética, com o texto do botão).</summary>
+    public static IReadOnlyList<(string Key, string Title, string Hint)> GameTools { get; } = new[]
+    {
+        ("gameadvisor", "Assistente de jogo", "o ideal para o seu PC"), ("latency", "Diagnóstico de latência", "acha as micro-travadas"), ("gamesettings", "Jogos e energia", "Modo de Jogo e GPU"),
     };
 
     /// <summary>Título e ícone do módulo de uma tela de abas: o item do menu lateral ou, se for aba de outra tela, o nome dessa aba.</summary>
@@ -323,6 +332,8 @@ internal static class NavigationMap
         var items = Sidebar.SelectMany(s => s.Items).Select(i => i.Key).ToHashSet();
         if (items.Contains(pageKey)) return pageKey;
         if (NetCenterSections.ContainsKey(pageKey)) return "netcenter";
+        if (GameTools.Any(t => t.Key == pageKey)) return "hub-games";
+        if (MovedTo.TryGetValue(pageKey, out string? moved)) pageKey = moved;
         return HubPath(pageKey).FirstOrDefault(items.Contains);
     }
 

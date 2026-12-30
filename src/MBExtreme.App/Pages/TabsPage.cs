@@ -55,6 +55,8 @@ internal sealed class TabsPage : UserControl
         }
 
         var (title, icon) = hubKey is null ? ("", "") : NavigationMap.HubTitle(hubKey);
+        bool plain = hubKey == "hub-games";   // só as abas, sem a faixa com o nome do módulo
+        if (plain) title = "";
         UIElement tabsBlock;
         if (inner)
         {
@@ -97,7 +99,7 @@ internal sealed class TabsPage : UserControl
                 box.Children.Add(head);
             }
             box.Children.Add(bar);
-            tabsBlock = new Border
+            tabsBlock = plain ? new Border { Child = box, Margin = new Thickness(40, 14, 40, 0) } : new Border
             {
                 Child = box, Margin = new Thickness(40, 14, 40, 0), Padding = new Thickness(12, 12, 4, 4), CornerRadius = new CornerRadius(16),
                 Background = new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(0x15, 0x15, 0x19), System.Windows.Media.Color.FromRgb(0x10, 0x10, 0x13), 90),

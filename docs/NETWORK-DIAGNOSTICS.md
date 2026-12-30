@@ -42,7 +42,7 @@ App (WPF)  →  NetDiagRunner (casos de uso)  →  INetProbe (contrato)  →  Sy
 
 ## Situação dos recursos
 
-Tudo de rede do programa fica na tela **Central de Rede** (menu lateral do MB Extreme), com menu próprio: Visão geral (painel
+Tudo de rede do programa fica na tela **Central de Rede** (menu lateral do MB Extreme), com as seções na coluna do menu: Visão geral (painel
 ao vivo) e, em ordem alfabética, Analisador, DNS, Otimizações de rede, Ping dos jogos, Rede local e conflitos, Relatórios e
 histórico, Reparação, Rotas, Teste de internet e Wi-Fi. As telas antigas de rede (Teste de internet, Analisador, DNS, Wi-Fi e
 Otimizações de rede) abrem dentro dela (`NavigationMap.NetCenterSections`). O que cada plano libera: `NetCenterAccess`.
@@ -69,6 +69,7 @@ Otimizações de rede) abrem dentro dela (`NavigationMap.NetCenterSections`). O 
 | Monitorar 1 hora (resumo com mediana, perda e picos) | **Implementado**; salvar o monitoramento no histórico **Proposto** |
 | Tráfego: total baixado/enviado da placa e conexões abertas por programa | **Implementado** (`TrafficRules`); bytes por programa **Proposto** (precisa do monitor de rede do Windows com administrador) |
 | RF-16 relatório JSON (esquema 1) e HTML com dados escondidos | **Implementado**; PDF **Proposto** |
+| Menu das seções na coluna do programa, com o quadro da rede no pé | **Implementado** (`MainWindow.NetSections`) |
 | Menu enxuto (7 itens): Visão geral, ordem alfabética no meio, Relatórios no fim; Analisador + Rotas em "Ping e rotas" | **Implementado** (`NetCenterMenu`) |
 | Cartão DNS na Visão geral: DNS em uso e os 2 mais rápidos, medidos sozinhos a cada 3 min (só leitura; trocar é só no clique) | **Implementado** (`DnsLive`) |
 | Cartão Internet na Visão geral: teste de velocidade **só no clique** (gasta banda) | **Implementado** |

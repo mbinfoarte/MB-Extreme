@@ -5,216 +5,203 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
+using MBExtreme.Core.Benchmark;
+using MBExtreme.Core.Bottleneck;
 using MBExtreme.Core.Fps;
-using MBExtreme.Core.Sensors;
+using MBExtreme.Core.Games;
 using MBExtreme.UI.Controls;
 
 namespace MBExtreme.UI.Pages;
 
-/// <summary>Jogo (FPS): captura os quadros de um jogo por alguns minutos e mostra o relatório (FPS, 1% pior, gráfico de tempo de quadro, engasgos e sensores), com histórico e comparação.</summary>
+/// <summary>
+/// Desempenho: mede o jogo e, na mesma tela, mostra o FPS, o que segura o FPS e o que fazer. O jogo é achado sozinho.
+/// Junta as antigas telas Medir FPS, Monitor de gargalos e Painel de FPS.
+/// </summary>
 public sealed class GameFpsPage : ToolPageBase
 {
-    private static readonly int[] Limits = { 0, 30, 60, 120, 300 };
-    private static readonly int[] Warmups = { 0, 5, 10 };
+    private static readonly int[] Limits = { 60, 120, 300, 0 };
+    private const int Warmup = 5;
+
+    /// <summary>Uma medição na tela: feita aqui (com sensores) ou guardada sozinha ao abrir o jogo pela aba Meus jogos.</summary>
+    private sealed record View(DateTime When, string Game, double Avg, double Low1, int Stutters, double? GpuTemp, IReadOnlyList<double> FrameMs,
+        IReadOnlyDictionary<BottleneckKind, double>? Limits, string Primary, IReadOnlyList<string> Advice, FpsSession? Full);
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly TextBox _name = new() { MinWidth = 180, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly TextBox _label = new() { MinWidth = 140 };
-    private readonly StackPanel _live = new() { Visibility = Visibility.Collapsed };
-    private readonly StackPanel _report = new();
-    private readonly StackPanel _history = new();
-    private readonly TextBlock _big = new() { FontSize = 54, FontWeight = FontWeights.Bold, Text = "-- FPS" };
-    private readonly TextBlock _bigDetail = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
-    private readonly LiveChart _frameChart = new(300, Color.FromRgb(0xFF, 0xC4, 0x00)) { Height = 120, FormatMax = v => $"{v:0} ms" };
-    private readonly LiveChart _fpsChart = new(60, Color.FromRgb(0x3D, 0xDC, 0x97)) { Height = 90, FormatMax = v => $"{v:0} FPS" };
-    private readonly Dictionary<string, MetricTile> _tiles = new();
-    private readonly List<double> _fpsHistory = new();
+    private readonly Button _start;
+    private readonly TextBlock _game = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _hint;
+    private readonly StackPanel _result = new();
+    private readonly LiveChart _liveChart = new(300, Color.FromRgb(0xFF, 0xC4, 0x00)) { Height = 150, FormatMax = v => $"{v:0} ms" };
     private SensorRecorder _sensors = new();
-    private Button? _start, _stop;
-    private int _limit, _warmup = 5;
-    private bool _capturing, _sampling;
-    private double _minFps = double.MaxValue, _maxFps;
-    private DateTime _startedAt, _lastSensor;
-    private FpsSession? _current;
-    private IReadOnlyList<double> _currentRaw = Array.Empty<double>();
+    private int _limit = 120;
+    private bool _capturing, _sampling, _stopping;
+    private string? _target;
+    private DateTime? _firstFrame;
+    private DateTime _lastSensor;
     private string? _gpuName;
 
-    public GameFpsPage() : base("Jogo (FPS)",
-        "Abra o jogo, clique em Iniciar captura, jogue 2 a 3 minutos e clique em Parar.",
-        "O relatório mostra FPS médio, 1% e 0,1% piores, o tempo de cada quadro (os picos são engasgos), a temperatura e o uso do PC. A medição lê eventos do Windows, sem mexer no jogo, e precisa de administrador. Em tela cheia exclusiva pode falhar: prefira janela sem borda.")
+    public GameFpsPage() : base("Desempenho", "")
     {
-        _start = AddButton("Iniciar captura", (_, _) => Start());
-        _stop = AddButton("Parar e analisar", async (_, _) => await StopAsync(), false);
-        _stop.IsEnabled = false;
+        HideHeader();
+        _hint = Muted("", 12.5);
+        _start = SmallButton("Começar a medir", async (_, _) => { if (_capturing) await StopAsync(); else Start(); }, true);
+        _start.FontSize = 16;
+        _start.Margin = new Thickness(0, 0, 18, 0);
+        _start.Padding = new Thickness(28, 12, 28, 12);
 
-        var options = new StackPanel();
-        var row1 = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-        row1.Children.Add(Label("Programa do jogo (opcional):"));
-        _name.ToolTip = "Nome do processo, como aparece no Gerenciador de Tarefas (ex.: FC26). Vazio: o programa que mais gera quadros.";
-        row1.Children.Add(_name);
-        row1.Children.Add(Label("Nome desta medição:"));
-        _label.ToolTip = "Ex.: antes de otimizar, depois do driver novo";
-        row1.Children.Add(_label);
-        options.Children.Add(row1);
-        options.Children.Add(Field("Parar sozinho", Chips(Limits.Select(l => l == 0 ? "Só quando eu parar" : l < 60 ? l + " s" : l / 60 + " min").ToList(), 0, i => _limit = Limits[i])));
-        options.Children.Add(Field("Ignorar o começo", Chips(Warmups.Select(w => w == 0 ? "Nada" : w + " s").ToList(), 1, i => _warmup = Warmups[i])));
-        options.Children.Add(Muted("Ranking anônimo: se você ligou a opção em Benchmark do PC, a medição também é enviada (só modelo do PC, nome do jogo e FPS, sem dados pessoais).", 11));
-        Body.Children.Add(CardOf(options));
+        var options = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var show = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = AppServices.Settings.OverlayOnGames, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 10, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(show, "Mostrar FPS no jogo");
+        show.Click += (_, _) => SetOverlay(show.IsChecked == true);
+        options.Children.Add(new TextBlock { Text = "Mostrar FPS no jogo", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("MutedBrush") });
+        options.Children.Add(show);
+        options.Children.Add(Menu(new[] { "Topo esquerdo", "Topo direito", "Base esquerda", "Base direita" }, "", AppServices.Overlay.Corner, i => AppServices.Overlay.Corner = i));
+        options.Children.Add(Menu(new[] { "1 min", "2 min", "5 min", "quando eu clicar" }, "Parar em: ", Array.IndexOf(Limits, _limit), i => _limit = Limits[i]));
 
-        BuildLive();
-        Body.Children.Add(_live);
-        Body.Children.Add(_report);
-        Body.Children.Add(Heading("Medições guardadas"));
-        Body.Children.Add(_history);
+        var bar = new DockPanel();
+        DockPanel.SetDock(options, Dock.Right);
+        bar.Children.Add(options);
+        DockPanel.SetDock(_start, Dock.Left);
+        bar.Children.Add(_start);
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(_game);
+        names.Children.Add(_hint);
+        bar.Children.Add(names);
+        Body.Children.Add(CardOf(bar));
+        Body.Children.Add(_result);
 
         _timer.Tick += async (_, _) => await TickAsync();
         Loaded += async (_, _) =>
         {
-            RefreshHistory();
-            try { var hw = await AppServices.Hardware(); _gpuName = hw.Gpus.FirstOrDefault()?.Name; }
+            AppServices.Boost.Changed -= OnBoost;
+            AppServices.Boost.Changed += OnBoost;
+            Idle();
+            if (!_capturing) Show(All().FirstOrDefault());
+            try { _gpuName = (await AppServices.Hardware()).Gpus.FirstOrDefault()?.Name; }
             catch (Exception ex) when (ex is InvalidOperationException or System.Management.ManagementException or AggregateException) { }
         };
-        Unloaded += (_, _) => { if (_capturing) _ = StopAsync(); };
+        Unloaded += (_, _) => AppServices.Boost.Changed -= OnBoost;
     }
 
-    private TextBlock Label(string text) => new() { Text = text, FontSize = 12, Foreground = Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+    private void OnBoost(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(Idle));
 
-    private WrapPanel Chips(IReadOnlyList<string> options, int selected, Action<int> onChange)
+    /// <summary>Botão pequeno que abre uma lista de escolha única.</summary>
+    private Button Menu(IReadOnlyList<string> items, string prefix, int selected, Action<int> pick)
     {
-        var panel = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
-        var buttons = new List<Button>();
-        void Paint(int index)
+        var button = SmallButton(prefix + items[Math.Max(0, selected)] + "  ▾", (_, _) => { });
+        button.Margin = new Thickness(0, 0, 8, 0);
+        button.Padding = new Thickness(12, 6, 12, 6);
+        int current = selected;
+        button.Click += (_, _) =>
         {
-            for (int i = 0; i < buttons.Count; i++) { buttons[i].Style = (Style)FindResource(i == index ? "PrimaryButton" : "GhostButton"); buttons[i].Padding = new Thickness(10, 3, 10, 3); buttons[i].FontSize = 12; }
-        }
-        for (int i = 0; i < options.Count; i++)
-        {
-            int index = i;
-            var button = new Button { Content = options[i], Margin = new Thickness(0, 0, 5, 5) };
-            button.Click += (_, _) => { Paint(index); onChange(index); };
-            buttons.Add(button);
-            panel.Children.Add(button);
-        }
-        Paint(selected);
-        return panel;
+            var menu = new ContextMenu { Style = (Style)FindResource("DarkMenu"), PlacementTarget = button, Placement = PlacementMode.Bottom };
+            for (int i = 0; i < items.Count; i++)
+            {
+                int index = i;
+                var item = new MenuItem { Header = items[i], Style = (Style)FindResource("DarkMenuItem"), IsChecked = i == current };
+                item.Click += (_, _) => { current = index; button.Content = prefix + items[index] + "  ▾"; pick(index); };
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        };
+        return button;
     }
 
-    private Grid Field(string label, UIElement content)
+    private void SetOverlay(bool on)
     {
-        var grid = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Brush("MutedBrush"), Margin = new Thickness(0, 5, 8, 0) });
-        Grid.SetColumn(content, 1);
-        grid.Children.Add(content);
-        return grid;
+        AppServices.Settings.OverlayOnGames = on;
+        AppServices.Settings.Save();
+        try
+        {
+            if (!on) AppServices.Overlay.HideOverlay();
+            else if (_capturing || RunningGame() is not null) AppServices.Overlay.ShowOverlay();
+            SetStatus(on ? "O FPS aparece por cima do jogo quando ele abrir. Se não aparecer, use o jogo sem bordas." : "");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { SetStatus("Não foi possível mostrar o FPS no jogo: " + ex.Message, "BadBrush"); }
     }
 
-    // ---------------------------------------------------------------- ao vivo
+    // ------------------------------------------------------------ medir
 
-    private void BuildLive()
+    /// <summary>Processo do jogo aberto agora (o mesmo que o Modo Jogo vigia).</summary>
+    private static string? RunningGame() => AppServices.Boost.ActiveGame is { Length: > 0 } g && g != "manual" ? g : null;
+
+    private static string NiceName(string process) =>
+        AppServices.GameLibrary.Found().FirstOrDefault(g => string.Equals(Path.GetFileNameWithoutExtension(g.ExeName), process, StringComparison.OrdinalIgnoreCase))?.Name ?? process;
+
+    private void Idle()
     {
-        var head = new StackPanel();
-        head.Children.Add(_big);
-        _bigDetail.Foreground = Brush("MutedBrush");
-        head.Children.Add(_bigDetail);
-        _live.Children.Add(CardOf(head));
-
-        var charts = new StackPanel();
-        charts.Children.Add(new TextBlock { Text = "Tempo de cada quadro (menor é melhor; picos são engasgos)", FontSize = 12, Foreground = Brush("MutedBrush") });
-        charts.Children.Add(_frameChart);
-        charts.Children.Add(new TextBlock { Text = "FPS por segundo", FontSize = 12, Foreground = Brush("MutedBrush"), Margin = new Thickness(0, 8, 0, 0) });
-        charts.Children.Add(_fpsChart);
-        _live.Children.Add(CardOf(charts));
-
-        var grid = new UniformGrid { Columns = 2 };
-        foreach (var (key, title, color, max) in new[]
-        {
-            ("gpuload", "Uso da GPU", Color.FromRgb(0xFF, 0x8A, 0x4D), 100.0), ("gputemp", "Temperatura da GPU", Color.FromRgb(0xFF, 0x5A, 0x5F), 100.0),
-            ("cpuload", "Uso da CPU", Color.FromRgb(0x4D, 0xA3, 0xFF), 100.0), ("cputemp", "Temperatura da CPU", Color.FromRgb(0xFF, 0x5A, 0x5F), 100.0),
-        })
-        {
-            var tile = new MetricTile(title, color, max) { Margin = new Thickness(0, 0, 8, 8) };
-            _tiles[key] = tile;
-            grid.Children.Add(tile);
-        }
-        _live.Children.Add(grid);
+        if (_capturing) return;
+        _start.Content = "Começar a medir";
+        string? running = RunningGame();
+        _game.Text = running is null ? "Abra o jogo" : NiceName(running);
+        _hint.Text = running is null ? "Clique em Começar e jogue: o jogo é achado sozinho." : "Jogo encontrado. Clique em Começar e volte para ele.";
     }
 
     private void Start()
     {
         try
         {
-            AppServices.Overlay.BeginCapture(string.IsNullOrWhiteSpace(_name.Text) ? null : _name.Text.Trim());
+            if (AppServices.GameMeasure.IsMeasuring) AppServices.GameMeasure.Stop();   // a medição automática dá lugar a esta
+            _target = RunningGame();
+            AppServices.Overlay.BeginCapture(_target);
+            AppServices.Bottleneck.Start();
+            if (AppServices.Settings.OverlayOnGames) AppServices.Overlay.ShowOverlay();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            SetStatus("Não foi possível iniciar a captura (precisa de administrador): " + ex.Message, "BadBrush");
+            SetStatus("Não foi possível medir (abra o MB Extreme como administrador): " + ex.Message, "BadBrush");
             return;
         }
-
         _sensors = new SensorRecorder();
         _capturing = true;
-        _startedAt = DateTime.Now;
+        _firstFrame = null;
         _lastSensor = DateTime.MinValue;
-        _minFps = double.MaxValue;
-        _maxFps = 0;
-        _fpsHistory.Clear();
-        foreach (var tile in _tiles.Values) tile.Visibility = Visibility.Visible;
-        _live.Visibility = Visibility.Visible;
-        _report.Children.Clear();
-        _start!.IsEnabled = false;
-        _stop!.IsEnabled = true;
-        _big.Text = "-- FPS";
-        _bigDetail.Text = "Aguardando um jogo. Abra o jogo e mova a câmera.";
-        SetStatus("Capturando... jogue um trecho e depois clique em Parar e analisar.");
+        _start.Content = "Parar";
+        _game.Text = _target is null ? "Esperando o jogo..." : NiceName(_target);
+        _hint.Text = "Jogue normalmente.";
+        SetStatus("");
+        _result.Children.Clear();
+        var live = new StackPanel();
+        live.Children.Add(Heading("Tempo de cada quadro"));
+        live.Children.Add(_liveChart);
+        _result.Children.Add(CardOf(live));
         _timer.Start();
     }
 
     private async Task TickAsync()
     {
-        if (!_capturing) return;
-        double elapsed = (DateTime.Now - _startedAt).TotalSeconds;
-        var live = AppServices.Overlay.CaptureLive(300);
-        if (live is not null)
+        if (!_capturing || _stopping) return;
+        // o jogo abriu depois de clicar em Começar: passa a medir só ele
+        if (_target is null && RunningGame() is { } opened)
         {
-            _minFps = Math.Min(_minFps, live.CurrentFps > 0 ? live.CurrentFps : _minFps);
-            _maxFps = Math.Max(_maxFps, live.CurrentFps);
-            _big.Text = $"{live.CurrentFps:0} FPS";
-            _bigDetail.Text = $"{live.Name} · {live.Frames} quadros · {TimeSpan.FromSeconds(elapsed):mm\\:ss}" +
-                (_minFps < double.MaxValue ? $" · mín. {_minFps:0}, máx. {_maxFps:0}" : "") +
-                (elapsed < _warmup ? $" · ignorando os primeiros {_warmup} s" : "");
-            _frameChart.Update(live.RecentFrameMs.ToList());
+            _target = opened;
+            _firstFrame = null;
+            _sensors = new SensorRecorder();
+            AppServices.Overlay.BeginCapture(opened);
         }
-
-        if ((DateTime.Now - _lastSensor).TotalSeconds >= 1)
+        var live = AppServices.Overlay.CaptureLive(300);
+        if (live is null) return;
+        _firstFrame ??= DateTime.Now;
+        double elapsed = (DateTime.Now - _firstFrame.Value).TotalSeconds;
+        _game.Text = $"{NiceName(live.Name)} · {live.CurrentFps:0} FPS";
+        _hint.Text = "Medindo há " + TimeSpan.FromSeconds(elapsed).ToString("mm\\:ss") + (_limit > 0 ? $". Para sozinho em {_limit / 60} min." : ".");
+        _liveChart.Update(live.RecentFrameMs.ToList());
+        if ((DateTime.Now - _lastSensor).TotalSeconds >= 1 && !_sampling && elapsed >= Warmup)
         {
             _lastSensor = DateTime.Now;
-            if (live is not null)
-            {
-                _fpsHistory.Add(live.CurrentFps);
-                if (_fpsHistory.Count > 60) _fpsHistory.RemoveAt(0);
-                _fpsChart.Update(_fpsHistory.ToList());
-            }
-            if (!_sampling) _ = SampleSensorsAsync(elapsed);
+            _ = SampleAsync();
         }
-
-        if (_limit > 0 && elapsed >= _limit + _warmup) await StopAsync();
+        if (_limit > 0 && elapsed >= _limit + Warmup) await StopAsync();
     }
 
-    private async Task SampleSensorsAsync(double elapsed)
+    private async Task SampleAsync()
     {
         _sampling = true;
         try
         {
             var sensors = await AppServices.Sensors;
             var snapshot = await Task.Run(sensors.Read);
-            if (!_capturing) return;
-            if (elapsed >= _warmup) _sensors.Add(snapshot);
-            _tiles["gpuload"].Push(snapshot.GpuLoad, $"{snapshot.GpuLoad:0}%", snapshot.GpuClockMhz is { } c ? $"{c:0} MHz" + (snapshot.GpuPowerWatts is { } w ? $" · {w:0} W" : "") : "");
-            _tiles["gputemp"].Push(snapshot.GpuTemperature, $"{snapshot.GpuTemperature:0}°C");
-            _tiles["cpuload"].Push(snapshot.CpuLoad, $"{snapshot.CpuLoad:0}%", snapshot.CpuClockMhz is { } cc ? $"{cc:0} MHz" + (snapshot.CpuPowerWatts is { } cw ? $" · {cw:0} W" : "") : "");
-            _tiles["cputemp"].Push(snapshot.CpuTemperature, $"{snapshot.CpuTemperature:0}°C");
+            if (_capturing) _sensors.Add(snapshot);
         }
         catch (Exception ex) when (ex is InvalidOperationException or AggregateException) { }
         finally { _sampling = false; }
@@ -222,122 +209,185 @@ public sealed class GameFpsPage : ToolPageBase
 
     private async Task StopAsync()
     {
-        if (!_capturing) return;
-        _capturing = false;
+        if (!_capturing || _stopping) return;
+        _stopping = true;
         _timer.Stop();
-        _start!.IsEnabled = true;
-        _stop!.IsEnabled = false;
-        var result = AppServices.Overlay.EndCapture();
-        _live.Visibility = Visibility.Collapsed;
-        if (result is null)
+        try
         {
-            SetStatus("Nenhum jogo apresentou quadros durante a captura. Abra o jogo (em janela sem borda) antes de iniciar e confira o nome do programa.", "WarnBrush");
-            return;
+            var result = AppServices.Overlay.EndCapture();
+            var report = await AppServices.Bottleneck.StopAsync(null);
+            _capturing = false;
+            Idle();
+            var session = result is null ? null
+                : await Task.Run(() => FpsSessionBuilder.Build(NiceName(result.Name), null, result.PresentSeconds, _sensors.Tracks(), Warmup, DateTime.Now, _gpuName));
+            if (session is null)
+            {
+                Show(All().FirstOrDefault());
+                SetStatus(result is null ? "Nenhum jogo mostrou imagem. Abra o jogo sem bordas e tente de novo." : "Foi pouco tempo. Jogue pelo menos 30 segundos.", "WarnBrush");
+                return;
+            }
+            if (report is { Samples: >= 5 })
+                session = session with
+                {
+                    Limits = report.Percent.ToDictionary(p => p.Key, p => Math.Round(p.Value, 1)), Primary = BottleneckAnalyzer.Label(report.Primary),
+                    Advice = report.Advice.Where(a => !a.StartsWith("Isto é uma estimativa", StringComparison.Ordinal)).Take(2).ToArray(),
+                };
+            try { FpsSessionHistory.Add(session); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("A medição não pôde ser guardada: " + ex.Message, "WarnBrush"); }
+            Show(From(session));
+            SetStatus("Medição pronta e guardada.", "OkBrush");
+            if (RankingService.OptedIn)
+            {
+                var standing = await RankingService.SubmitGameAsync(session);
+                SetStatus("Medição pronta e guardada. Ranking: " + RankingService.Describe(standing, session.Metrics.AverageFps), standing is null ? "WarnBrush" : "OkBrush");
+            }
         }
-
-        var session = await Task.Run(() => FpsSessionBuilder.Build(result.Name, string.IsNullOrWhiteSpace(_label.Text) ? null : _label.Text.Trim(), result.PresentSeconds, _sensors.Tracks(), _warmup, DateTime.Now, _gpuName));
-        if (session is null)
-        {
-            SetStatus("Poucos quadros para analisar (precisa de pelo menos alguns segundos de jogo).", "WarnBrush");
-            return;
-        }
-
-        _currentRaw = FrameAnalysis.FrameTimes(result.PresentSeconds, _warmup).FrameMs;
-        try { FpsSessionHistory.Add(session); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("A medição não pôde ser guardada: " + ex.Message, "WarnBrush"); }
-        ShowSession(session);
-        RefreshHistory();
-        SetStatus($"Medição de {session.Game} pronta e guardada.", "OkBrush");
-        if (RankingService.OptedIn)
-        {
-            var standing = await RankingService.SubmitGameAsync(session);
-            SetStatus($"Medição de {session.Game} pronta e guardada.\nRanking: " + RankingService.Describe(standing, session.Metrics.AverageFps), standing is null ? "WarnBrush" : "OkBrush");
-        }
+        finally { _capturing = false; _stopping = false; Idle(); }
     }
 
-    // ---------------------------------------------------------------- relatório
+    // ------------------------------------------------------------ resultado
 
-    private Border StatCard(string title, string value, string detail = "", Brush? valueBrush = null)
+    private static View From(FpsSession s) => new(s.When, s.Game, s.Metrics.AverageFps, s.Metrics.Low1Fps, s.Metrics.Stutters,
+        s.Sensors.FirstOrDefault(t => t.Name == "Temperatura da GPU")?.Average, s.FrameMs, s.Limits, s.Primary ?? "", s.Advice ?? Array.Empty<string>(), s);
+
+    /// <summary>As medições feitas aqui e as que o programa guardou sozinho, da mais nova para a mais antiga.</summary>
+    private static IReadOnlyList<View> All()
+    {
+        var names = AppServices.GameLibrary.Found().ToDictionary(g => g.Id, g => g.Name);
+        var auto = AppServices.Perf.All().Where(p => names.ContainsKey(p.Key)).SelectMany(p => p.Value.Where(s => s.AvgFps > 0).Select(s =>
+            new View(s.StartedAt, names[p.Key], s.AvgFps, s.Low1Fps, s.Stutters, null, s.FrameMs, null, s.Bottleneck, s.Advice.Length > 0 ? new[] { s.Advice } : Array.Empty<string>(), null)));
+        return FpsSessionHistory.Load().Select(From).Concat(auto).OrderByDescending(v => v.When).ToList();
+    }
+
+    private Border Stat(string title, string value)
     {
         var stack = new StackPanel();
-        stack.Children.Add(new TextBlock { Text = title, FontSize = 12, Foreground = Brush("MutedBrush") });
-        stack.Children.Add(new TextBlock { Text = value, FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = valueBrush ?? Brush("AccentBrush") });
-        if (detail.Length > 0) stack.Children.Add(new TextBlock { Text = detail, FontSize = 11, Foreground = Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap });
+        stack.Children.Add(Muted(title));
+        stack.Children.Add(new TextBlock { Text = value, FontSize = 28, FontWeight = FontWeights.Bold, Foreground = Brush("AccentBrush") });
         var card = CardOf(stack);
-        card.Margin = new Thickness(0, 0, 8, 8);
-        card.Padding = new Thickness(12, 8, 12, 8);
+        card.Margin = new Thickness(0, 0, 10, 10);
         return card;
     }
 
-    private void ShowSession(FpsSession s)
+    private Grid TwoColumns(UIElement left, UIElement right)
     {
-        _current = s;
-        var m = s.Metrics;
-        _report.Children.Clear();
-        _report.Children.Add(Heading($"{s.Game}" + (s.Label is { Length: > 0 } ? $" · {s.Label}" : "") + $" · {s.When:dd/MM/yyyy HH:mm}"));
-
-        var grid = new UniformGrid { Columns = 3 };
-        grid.Children.Add(StatCard("FPS médio", $"{m.AverageFps:0.#}", $"mínimo {m.MinFps:0.#} · máximo {m.MaxFps:0.#}"));
-        grid.Children.Add(StatCard("1% pior", $"{m.Low1Fps:0.#}", $"média dos 1% mais lentos · por tempo {m.Low1TimeFps:0.#}"));
-        grid.Children.Add(StatCard("0,1% pior", $"{m.Low01Fps:0.#}", m.Low01Reliable ? $"por tempo {m.Low01TimeFps:0.#}" : "amostra pequena: use só como referência"));
-        grid.Children.Add(StatCard("Tempo de quadro", $"{m.AverageFrameMs:0.##} ms", $"mediana {m.MedianFrameMs:0.##} · P99 {m.P99FrameMs:0.##} · pior {m.MaxFrameMs:0.#} ms"));
-        grid.Children.Add(StatCard("Engasgos", m.Stutters.ToString(), $"{m.StuttersPerMinute:0.#} por minuto" + (m.Pauses > 0 ? $" · {m.Pauses} pausa(s) ignorada(s)" : "")));
-        grid.Children.Add(StatCard("Duração", $"{m.DurationSeconds:0} s", $"{m.Frames} quadros analisados (sem os {s.WarmupSeconds:0} s iniciais)"));
-        _report.Children.Add(grid);
-
-        var rating = FrameAnalysis.Rate(m);
-        var verdict = new TextBlock { Text = FrameAnalysis.Describe(rating), FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = Brush(rating switch { FrameAnalysis.Smoothness.Excellent => "OkBrush", FrameAnalysis.Smoothness.Good => "OkBrush", FrameAnalysis.Smoothness.Irregular => "WarnBrush", _ => "BadBrush" }) };
-        _report.Children.Add(CardOf(verdict));
-
-        var charts = new StackPanel();
-        charts.Children.Add(new TextBlock { Text = "Tempo de cada quadro durante a sessão (picos = engasgos)", FontSize = 12, Foreground = Brush("MutedBrush") });
-        var frameChart = new LiveChart(Math.Max(10, s.FrameMs.Length), Color.FromRgb(0xFF, 0xC4, 0x00)) { Height = 140, FormatMax = v => $"{v:0.#} ms" };
-        frameChart.Loaded += (_, _) => frameChart.Update(s.FrameMs.ToList());
-        charts.Children.Add(frameChart);
-        if (s.FpsSeries.Length >= 2)
-        {
-            charts.Children.Add(new TextBlock { Text = "FPS por segundo", FontSize = 12, Foreground = Brush("MutedBrush"), Margin = new Thickness(0, 8, 0, 0) });
-            var fpsChart = new LiveChart(Math.Max(10, s.FpsSeries.Length), Color.FromRgb(0x3D, 0xDC, 0x97)) { Height = 100, FormatMax = v => $"{v:0} FPS" };
-            fpsChart.Loaded += (_, _) => fpsChart.Update(s.FpsSeries.ToList());
-            charts.Children.Add(fpsChart);
-        }
-        _report.Children.Add(CardOf(charts));
-
-        if (s.Sensors.Count > 0)
-        {
-            var sensorGrid = new UniformGrid { Columns = 2 };
-            foreach (var track in s.Sensors)
-            {
-                var box = new StackPanel();
-                box.Children.Add(new TextBlock { Text = $"{track.Name}: média {track.Average:0.#} {track.Unit} · máx. {track.Max:0.#} {track.Unit}", FontSize = 12, Foreground = Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap });
-                var chart = new LiveChart(Math.Max(10, track.Values.Length), Color.FromRgb(0xFF, 0x8A, 0x4D)) { Height = 70, Maximum = track.Unit == "%" ? 100 : 0, FormatMax = v => $"{v:0} {track.Unit}" };
-                var values = track.Values.ToList();
-                chart.Loaded += (_, _) => chart.Update(values);
-                box.Children.Add(chart);
-                var card = CardOf(box);
-                card.Margin = new Thickness(0, 0, 8, 8);
-                sensorGrid.Children.Add(card);
-            }
-            _report.Children.Add(sensorGrid);
-        }
-
-        var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 8) };
-        var html = SmallButton("Salvar relatório (HTML)...", (_, _) => SaveHtml(s));
-        html.Margin = new Thickness(0, 0, 8, 4);
-        actions.Children.Add(html);
-        var csv = SmallButton("Exportar quadros (CSV)...", (_, _) => SaveCsv(s));
-        csv.Margin = new Thickness(0, 0, 8, 4);
-        csv.IsEnabled = _currentRaw.Count > 0 && ReferenceEquals(s, _current);
-        actions.Children.Add(csv);
-        var copy = SmallButton("Copiar resumo", (_, _) => { if (TryCopy(SessionReport.ToText(s))) SetStatus("Resumo copiado.", "OkBrush"); });
-        copy.Margin = new Thickness(0, 0, 8, 4);
-        actions.Children.Add(copy);
-        _report.Children.Add(actions);
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        var a = CardOf(left);
+        a.Margin = new Thickness(0, 0, 10, 10);
+        var b = CardOf(right);
+        b.Margin = new Thickness(0, 0, 10, 10);
+        Grid.SetColumn(b, 1);
+        grid.Children.Add(a);
+        grid.Children.Add(b);
+        return grid;
     }
+
+    private void Show(View? v)
+    {
+        _result.Children.Clear();
+        if (v is null)
+        {
+            _result.Children.Add(CardOf(Muted("O FPS médio, as travadas e o que segura o seu jogo aparecem aqui depois da primeira medição.", 13)));
+            return;
+        }
+        var all = All();
+        var head = Heading($"{v.Game} · {When(v.When)}");
+        if (all.FirstOrDefault(x => x.Game == v.Game && x.When < v.When) is { } before)
+        {
+            double diff = v.Avg - before.Avg;
+            head.Text += Math.Abs(diff) < 1 ? " · igual à anterior" : $" · {diff:+0;-0} FPS que a anterior";
+        }
+        _result.Children.Add(head);
+        _result.Children.Add(TileGrid(new[]
+        {
+            Stat("FPS médio", $"{v.Avg:0}"), Stat("1% pior", v.Low1 > 0 ? $"{v.Low1:0}" : "—"), Stat("Travadas", v.Stutters.ToString()),
+            Stat("Temperatura do vídeo", v.GpuTemp is { } t ? $"{t:0} °C" : "—"),
+        }, 4, 180));
+
+        var chart = new StackPanel();
+        chart.Children.Add(Heading("Tempo de cada quadro"));
+        chart.Children.Add(Muted("Linha reta é jogo liso. Pico é travada."));
+        if (v.FrameMs.Count >= 2)
+        {
+            var line = new LiveChart(Math.Max(10, v.FrameMs.Count), Color.FromRgb(0xFF, 0xC4, 0x00)) { Height = 170, Margin = new Thickness(0, 8, 0, 0), FormatMax = x => $"{x:0.#} ms" };
+            line.Loaded += (_, _) => line.Update(v.FrameMs.ToList());
+            chart.Children.Add(line);
+        }
+        else chart.Children.Add(Muted("Sem os quadros desta medição."));
+
+        var holds = new StackPanel();
+        holds.Children.Add(Heading("O que segura o seu FPS"));
+        if (v.Limits is { } limits)
+        {
+            foreach (var (kind, name, color) in new[]
+            {
+                (BottleneckKind.Gpu, "Placa de vídeo", "#FFC400"), (BottleneckKind.Cpu, "Processador", "#6CB6FF"), (BottleneckKind.Memory, "Memória", "#C084FC"),
+                (BottleneckKind.Disk, "Disco", "#3DDC97"), (BottleneckKind.Thermal, "Calor", "#FF5A5F"), (BottleneckKind.Balanced, "Nada segurando", "#8A8A94"),
+            })
+            {
+                double pct = limits.TryGetValue(kind, out double p) ? p : 0;
+                if (kind == BottleneckKind.Balanced && pct < 1) continue;
+                var row = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
+                row.Children.Add(new TextBlock { Text = name, Width = 118, FontSize = 13 });
+                var value = new TextBlock { Text = $"{pct:0}%", Width = 44, TextAlignment = TextAlignment.Right, FontWeight = FontWeights.SemiBold };
+                DockPanel.SetDock(value, Dock.Right);
+                row.Children.Add(value);
+                row.Children.Add(new ProgressBar { Maximum = 100, Value = pct, Height = 8, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)new BrushConverter().ConvertFromString(color)! });
+                holds.Children.Add(row);
+            }
+        }
+        else holds.Children.Add(new TextBlock { Text = v.Primary.Length > 0 ? v.Primary : "Sem leitura nesta medição.", FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        _result.Children.Add(TwoColumns(chart, holds));
+
+        var todo = new StackPanel();
+        todo.Children.Add(Heading("O que fazer"));
+        foreach (string line in v.Advice.DefaultIfEmpty("Jogue mais tempo para eu achar o que segura o seu FPS."))
+            todo.Children.Add(new TextBlock { Text = line, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        var actions = new WrapPanel();
+        var tune = SmallButton("Aplicar ajustes para jogos", (_, _) => MainWindow.Current?.Go("tweaks-game"), true);
+        tune.Margin = new Thickness(0, 0, 8, 0);
+        actions.Children.Add(tune);
+        if (v.Full is { } full) { var save = SmallButton("Salvar relatório", (_, _) => SaveHtml(full)); save.Margin = new Thickness(0); actions.Children.Add(save); }
+        todo.Children.Add(actions);
+
+        var saved = new StackPanel();
+        saved.Children.Add(Heading("Medições guardadas"));
+        foreach (var item in all.Take(8))
+        {
+            var it = item;
+            var row = new DockPanel();
+            var fps = new TextBlock { Text = $"{it.Avg:0} FPS", FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0) };
+            DockPanel.SetDock(fps, Dock.Right);
+            row.Children.Add(fps);
+            row.Children.Add(new TextBlock { Text = $"{it.Game} · {When(it.When)}", TextTrimming = TextTrimming.CharacterEllipsis });
+            var b = new Button
+            {
+                Content = row, Style = (Style)FindResource("GhostButton"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 5), FontSize = 12.5,
+            };
+            if (it.When == v.When) b.BorderBrush = Brush("AccentBrush");
+            b.Click += (_, _) => Show(it);
+            if (it.Full is not null)
+            {
+                var menu = new ContextMenu { Style = (Style)FindResource("DarkMenu") };
+                var remove = new MenuItem { Header = "Apagar esta medição", Style = (Style)FindResource("DarkMenuItem") };
+                remove.Click += (_, _) => { FpsSessionHistory.Remove(it.When); Show(All().FirstOrDefault()); };
+                menu.Items.Add(remove);
+                b.ContextMenu = menu;
+            }
+            saved.Children.Add(b);
+        }
+        _result.Children.Add(TwoColumns(todo, saved));
+    }
+
+    private static string When(DateTime d) => d.Date == DateTime.Today ? $"Hoje {d:HH:mm}" : d.Date == DateTime.Today.AddDays(-1) ? $"Ontem {d:HH:mm}" : d.ToString("dd/MM HH:mm");
 
     private void SaveHtml(FpsSession s)
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Página (*.html)|*.html", FileName = $"fps-{ShortName(s.Game)}-{s.When:yyyyMMdd-HHmm}.html", Title = "Salvar o relatório" };
+        string name = new(s.Game.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').Take(30).ToArray());
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Página (*.html)|*.html", FileName = $"fps-{name}-{s.When:yyyyMMdd-HHmm}.html", Title = "Salvar o relatório" };
         if (dialog.ShowDialog() != true) return;
         try
         {
@@ -347,75 +397,4 @@ public sealed class GameFpsPage : ToolPageBase
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { SetStatus("Não foi possível salvar: " + ex.Message, "BadBrush"); }
     }
-
-    private void SaveCsv(FpsSession s)
-    {
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Planilha (*.csv)|*.csv", FileName = $"quadros-{ShortName(s.Game)}-{s.When:yyyyMMdd-HHmm}.csv", Title = "Exportar os tempos de quadro" };
-        if (dialog.ShowDialog() != true) return;
-        try
-        {
-            File.WriteAllText(dialog.FileName, FrameAnalysis.ToCsv(_currentRaw), new System.Text.UTF8Encoding(false));
-            SetStatus("Quadros exportados.", "OkBrush");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("Não foi possível salvar: " + ex.Message, "BadBrush"); }
-    }
-
-    private static string ShortName(string text) => new(text.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').Take(30).ToArray());
-
-    // ---------------------------------------------------------------- histórico e comparação
-
-    private void RefreshHistory()
-    {
-        _history.Children.Clear();
-        var all = FpsSessionHistory.Load().OrderByDescending(x => x.When).ToList();
-        if (all.Count == 0)
-        {
-            _history.Children.Add(Muted("Nenhuma medição ainda. Faça uma captura para começar o histórico."));
-            return;
-        }
-
-        foreach (var session in all)
-        {
-            var s = session;
-            string title = $"{s.Game}" + (s.Label is { Length: > 0 } ? $" · {s.Label}" : "") + $" · {s.When:dd/MM HH:mm}";
-            string detail = $"{s.Metrics.AverageFps:0.#} FPS médio · 1% pior {s.Metrics.Low1Fps:0.#} · {s.Metrics.Stutters} engasgo(s) · {s.Metrics.DurationSeconds:0} s";
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-            var view = SmallButton("Ver", (_, _) => { _currentRaw = Array.Empty<double>(); ShowSession(s); });
-            var compare = SmallButton("Comparar com a aberta", (_, _) => Compare(s));
-            compare.IsEnabled = _current is not null && _current.When != s.When;
-            var remove = SmallButton("Apagar", (_, _) => { FpsSessionHistory.Remove(s.When); RefreshHistory(); });
-            buttons.Children.Add(view);
-            buttons.Children.Add(compare);
-            buttons.Children.Add(remove);
-            _history.Children.Add(Row(title, detail, buttons));
-        }
-    }
-
-    /// <summary>Compara a medição escolhida (A) com a que está aberta (B), mostrando quanto mudou.</summary>
-    private void Compare(FpsSession a)
-    {
-        if (_current is not { } b) return;
-        var card = new StackPanel();
-        card.Children.Add(new TextBlock { Text = $"Comparação: {Name(a)}  →  {Name(b)}", FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap });
-        foreach (var row in SessionComparison.Compare(a.Metrics, b.Metrics))
-        {
-            string brush = row.Improved ? "OkBrush" : row.Worsened ? "BadBrush" : "MutedBrush";
-            string arrow = row.Improved ? "▲ melhorou" : row.Worsened ? "▼ piorou" : "≈ igual";
-            var line = new Grid { Margin = new Thickness(0, 3, 0, 0) };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-            line.ColumnDefinitions.Add(new ColumnDefinition());
-            line.Children.Add(new TextBlock { Text = row.Label, Foreground = Brush("MutedBrush") });
-            var values = new TextBlock { Text = $"{row.A:0.##} → {row.B:0.##} {row.Unit}" };
-            Grid.SetColumn(values, 1);
-            line.Children.Add(values);
-            var delta = new TextBlock { Text = $"{row.DeltaPercent:+0.#;-0.#;0}%  {arrow}", Foreground = Brush(brush), FontWeight = FontWeights.SemiBold };
-            Grid.SetColumn(delta, 2);
-            line.Children.Add(delta);
-            card.Children.Add(line);
-        }
-        _history.Children.Insert(0, CardOf(card));
-    }
-
-    private static string Name(FpsSession s) => (s.Label is { Length: > 0 } ? s.Label : s.When.ToString("dd/MM HH:mm"))!;
 }

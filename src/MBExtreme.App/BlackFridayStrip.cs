@@ -92,6 +92,9 @@ internal sealed class BlackFridayStrip
         Grid.SetColumn(_lights, 1);
         Panel.SetZIndex(_lights, 4);
         host.Children.Add(_lights);
+        // as luzes param antes do sino e dos botões da janela (a largura deles muda com o sino)
+        if (host.FindName("CaptionButtons") is FrameworkElement caption)
+            caption.SizeChanged += (_, e) => _lights.Margin = new Thickness(6, 1, e.NewSize.Width + 14, 0);
         _sideCard = SideCard();
         _summerCard = SummerCard();
         if (host.FindName("ProfileCard") is FrameworkElement profile && profile.Parent is Panel side) { side.Children.Insert(0, _sideCard); side.Children.Insert(0, _summerCard); }

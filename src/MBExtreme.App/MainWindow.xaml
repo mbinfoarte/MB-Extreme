@@ -161,6 +161,14 @@
                     </Grid>
 
                     <StackPanel DockPanel.Dock="Bottom" Margin="10,6,10,12">
+                        <!-- Central de Rede: como está a rede agora -->
+                        <Border x:Name="NetBox" Visibility="Collapsed" Margin="0,0,0,8" Padding="10,8" CornerRadius="10" Background="{StaticResource Surface2Brush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock x:Name="NetBoxTitle" FontSize="12" FontWeight="SemiBold" />
+                                <TextBlock x:Name="NetBoxText" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                            </StackPanel>
+                        </Border>
                         <Border x:Name="FreeBadge" HorizontalAlignment="Left" Margin="0,0,0,6" Padding="7,1,8,2" CornerRadius="8"
                                 Background="#1FFFC400" ToolTip="Você está no plano grátis. Os recursos Pro liberam quando você assina."
                                 AutomationProperties.Name="Licença: Grátis">

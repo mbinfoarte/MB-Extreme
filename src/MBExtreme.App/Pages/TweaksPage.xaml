@@ -8,13 +8,13 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer x:Name="MainView" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="40,32">
+            <StackPanel x:Name="PageStack" Margin="40,32">
                 <TextBlock x:Name="TitleText" FontSize="28" FontWeight="SemiBold" />
                 <TextBlock x:Name="SubtitleText" Margin="0,4,0,16" TextWrapping="Wrap"
                            Foreground="{StaticResource MutedBrush}" />
 
                 <!-- uma fileira só: nível, busca e "Mais opções" (marcar, ver por, restaurar e especialista) -->
-                <DockPanel LastChildFill="True">
+                <DockPanel x:Name="ToolsRow" LastChildFill="True">
                     <Button x:Name="MoreButton" DockPanel.Dock="Right" Content="Mais opções  ▾" Style="{StaticResource GhostButton}"
                             Padding="14,6" Margin="10,0,0,0" VerticalAlignment="Center" Click="MoreButton_Click" />
                     <WrapPanel x:Name="LevelHost" DockPanel.Dock="Left" VerticalAlignment="Center" />

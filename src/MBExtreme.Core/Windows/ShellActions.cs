@@ -28,7 +28,7 @@ public static class ShellActions
         new ShellAction("mapa", "Ver o que ocupa espaço (Mapa do disco)", "diskmap", Folder),
         new ShellAction("duplicados", "Procurar arquivos duplicados", "duplicates", Folder),
         new ShellAction("desinstalar", "Desinstalar com limpeza (MB)", "uninstaller", Exe),
-        new ShellAction("fps", "Medir o FPS deste jogo", "gamelibrary", Exe),
+        new ShellAction("fps", "Medir o FPS deste jogo", "gamefps", Exe),
     };
 
     public static ShellAction? Find(string? key) => All.FirstOrDefault(a => a.Key.Equals(key, StringComparison.OrdinalIgnoreCase));

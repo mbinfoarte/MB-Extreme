@@ -32,7 +32,6 @@ public sealed partial class NetCenterPage : ToolPageBase
         _ => Sections.FirstOrDefault(x => x.Key == key).Title ?? "Central de Rede",
     };
 
-    private readonly StackPanel _nav = new() { Width = 210, Margin = new Thickness(0, 0, 14, 0) };
     private readonly ContentControl _content = new();
     private readonly TextBlock _last = new() { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private string _section = "overview";
@@ -70,15 +69,7 @@ public sealed partial class NetCenterPage : ToolPageBase
         head.Children.Add(actions);
         Body.Children.Add(head);
 
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.Children.Add(_nav);
-        Grid.SetColumn(_content, 1);
-        grid.Children.Add(_content);
-        Body.Children.Add(grid);
-
-        BuildNav();
+        Body.Children.Add(_content);
         Loaded += (_, _) =>
         {
             if (_diag is null) { _diag = NetHistory.List(1).Select(x => x.Report).FirstOrDefault(); UpdateLast(); }
@@ -90,42 +81,10 @@ public sealed partial class NetCenterPage : ToolPageBase
 
     // ---------------------------------------------------------------- navegação
 
+    /// <summary>O menu das seções fica na coluna do programa: acende a de agora e atualiza o quadro da rede.</summary>
     private void BuildNav()
     {
-        _nav.Children.Clear();
-        foreach (var (key, text, glyph) in Sections)
-        {
-            bool on = key == NetCenterMenu.MenuKeyOf(_section);
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, Width = 24, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = on ? Brushes.Black : new SolidColorBrush(Yellow) });
-            row.Children.Add(new TextBlock { Text = text, FontSize = 13.5, FontWeight = on ? FontWeights.Bold : FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            if (!Has(NetCenterAccess.SectionPlan(key)))
-                row.Children.Add(new TextBlock { Text = "\uE72E", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 11, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = on ? Brushes.Black : new SolidColorBrush(Yellow), ToolTip = "Plano " + FeaturePolicy.Title(NetCenterAccess.SectionPlan(key)) });
-            var b = new Button
-            {
-                Content = row, Style = (Style)FindResource(on ? "PrimaryButton" : "GhostButton"), HorizontalContentAlignment = HorizontalAlignment.Left,
-                Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 6),
-            };
-            string k = key;
-            b.Click += (_, _) => Show(k);
-            _nav.Children.Add(b);
-        }
-        var foot = new Border { Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(12), CornerRadius = new CornerRadius(10), Background = Brush("Surface2Brush"),
-            BorderBrush = Brush("BorderBrush"), BorderThickness = new Thickness(1) };
-        var fs = new StackPanel();
-        var p = _diag?.Evidence.Primary;
-        fs.Children.Add(new TextBlock { Text = p is null ? "Rede: não testada" : "Rede: " + (p.Up ? "conectada" : "desligada"), FontSize = 12, FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(p is { Up: true } ? Green : Orange) });
-        if (p is not null)
-        {
-            fs.Children.Add(Muted("IP: " + string.Join(", ", p.Ipv4.Take(1)), 11.5));
-            fs.Children.Add(Muted("Roteador: " + string.Join(", ", p.Gateways.Take(1)), 11.5));
-            fs.Children.Add(Muted("DNS: " + string.Join(" / ", p.Dns.Take(2)), 11.5));
-        }
-        foot.Child = fs;
-        _nav.Children.Add(foot);
+        if (IsVisible) MainWindow.Current?.NetSectionShown(NetCenterMenu.MenuKeyOf(_section), _diag?.Evidence.Primary);
     }
 
     /// <summary>Abre uma seção (usado quando outra tela pede uma ferramenta de rede: DNS, Teste de internet, Wi-Fi...).</summary>

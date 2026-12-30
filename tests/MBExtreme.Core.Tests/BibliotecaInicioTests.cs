@@ -64,16 +64,19 @@ public class BibliotecaInicioTests
 public class BibliotecaAbasTests
 {
     [Fact]
-    public void BibliotecaTemCincoAbasEAsFerramentasAbremDentroDela()
+    public void BibliotecaTemQuatroAbasEAsFerramentasAbremDentroDela()
     {
         var nav = MBExtreme.UI.NavigationMap.Hubs;
-        Assert.Equal(new[] { "Início", "Meus jogos", "Modo Jogo", "Desempenho", "Ajustes" }, nav["hub-games"].Select(t => t.Title));
-        Assert.Equal(new[] { "hub-games", "hub-games-perf" }, MBExtreme.UI.NavigationMap.HubPath("gamefps"));
-        Assert.Equal(new[] { "hub-games", "hub-games-tune" }, MBExtreme.UI.NavigationMap.HubPath("latency"));
-        Assert.Equal("hub-games", MBExtreme.UI.NavigationMap.SideKeyOf("gamelibrary"));
+        Assert.Equal(new[] { "Ajustes", "Modo Jogo", "Meus jogos", "Desempenho" }, nav["hub-games"].Select(t => t.Title));
+        Assert.Equal(new[] { "hub-games" }, MBExtreme.UI.NavigationMap.HubPath("gamefps"));
+        // as telas que se juntaram e as que abrem de dentro de Ajustes continuam acendendo a Biblioteca no menu
+        foreach (string key in new[] { "gamelibrary", "bottleneck", "fps", "gameadvisor", "gamesettings", "latency" })
+            Assert.Equal("hub-games", MBExtreme.UI.NavigationMap.SideKeyOf(key));
+        Assert.All(MBExtreme.UI.NavigationMap.MovedTo.Values, to => Assert.NotEmpty(MBExtreme.UI.NavigationMap.HubPath(to)));
+        Assert.All(nav["hub-games"], t => Assert.InRange(MBExtreme.UI.NavigationMap.TabInfo[t.Key].Item2.Length, 3, 32));
         var pt = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
-        foreach (var hub in new[] { "hub-games-perf", "hub-games-tune" })
-            Assert.Equal(nav[hub].Select(t => t.Title).OrderBy(t => t, pt), nav[hub].Select(t => t.Title));
+        var tools = MBExtreme.UI.NavigationMap.GameTools.Select(t => t.Title).ToList();
+        Assert.Equal(tools.OrderBy(t => t, pt), tools);
         // as telas continuam nos grupos de sempre do Painel
         Assert.Equal("test", MBExtreme.UI.NavigationMap.ModuleOf("gamefps")!.Key);
         Assert.Equal("opt", MBExtreme.UI.NavigationMap.ModuleOf("latency")!.Key);

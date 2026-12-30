@@ -1,2 +1,8 @@
+- Meus jogos: acha todos os jogos do PC sozinho, de qualquer loja, com capa, e já deixa cada um otimizado.
+- Modo Jogo: escolha Economia, Desempenho ou Competitivo uma vez. Ele liga e desliga sozinho.
+- Desempenho: FPS, travadas e o que segura o seu jogo numa tela só.
+- Ajustes para jogos: três níveis em botões grandes.
+- Ao vivo: tudo cabe na janela, sem barra de rolagem.
+- Central de Rede: as seções agora ficam no menu ao lado.
 - Promoção de verão com 20% no plano de 1 ano, de 05/01 a 31/01.
 - Conta e licença: nomes e botões aparecem inteiros.

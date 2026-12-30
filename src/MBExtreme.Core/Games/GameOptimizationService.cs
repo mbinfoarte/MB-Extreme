@@ -61,7 +61,8 @@ public sealed class GameOptimizationService
         var reverted = new List<string>();
         var kept = new List<string>();
         var failed = new List<string>();
-        foreach (string id in _store.Get(gameId).AppliedTweaks.ToList())
+        // de trás para frente: o plano de energia, ligado primeiro, é o último a voltar
+        foreach (string id in _store.Get(gameId).AppliedTweaks.AsEnumerable().Reverse().ToList())
         {
             var tweak = _tweaks.FirstOrDefault(t => t.Id == id);
             if (tweak is null) continue;
@@ -85,12 +86,13 @@ public sealed class GameOptimizationService
     /// Perfil automático: o jogo abriu. Religa os ajustes do Windows guardados no perfil (só os que não estavam ligados).
     /// Não faz nada se o perfil automático estiver desligado ou se a sessão já estiver ativa.
     /// </summary>
-    public OptimizationResult? StartSession(string gameId)
+    /// <param name="skip">Ajustes que não entram agora (energia, num notebook na bateria).</param>
+    public OptimizationResult? StartSession(string gameId, Func<string, bool>? skip = null)
     {
         var s = _store.Get(gameId);
         if (!s.AutoProfile || s.SessionActive || s.PlanTweaks.Count == 0) return null;
         var profile = GameProfiles.Find(s.ProfileKey);
-        var result = Apply(gameId, s.ExeName, new OptimizationPlan(profile, s.PlanTweaks.ToList(), Array.Empty<string>()));
+        var result = Apply(gameId, s.ExeName, new OptimizationPlan(profile, s.PlanTweaks.Where(id => skip?.Invoke(id) != true).ToList(), Array.Empty<string>()));
         _store.Update(gameId, x => x.SessionActive = true);
         return result;
     }

@@ -61,7 +61,7 @@ internal sealed class ProLock
                     if (settings.QosApplied && QosCommands.IsSafeExe(exe)) AppServices.GameQos.Remove(exe);
                     if (settings.HighPriority) AppServices.GamePriority.Revert(exe);
                 }
-                AppServices.GameLibrary.Update(id, s => { s.QosApplied = false; s.HighPriority = false; s.OptimizedAt = null; });
+                AppServices.GameLibrary.Update(id, s => { s.QosApplied = false; s.HighPriority = false; s.OptimizedAt = null; s.AutoProfile = false; s.SessionActive = false; });
                 gamesDone++;
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or IOException or System.ComponentModel.Win32Exception)

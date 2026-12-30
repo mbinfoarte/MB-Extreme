@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await _updates.CheckAsync();
         ContentRendered += (_, _) => { _ = Task.Delay(1000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(Controls.AnimClock.MarkReady))); Pages.WhatsNew.ShowOnceAfterUpdate(this); TrialEnd.ShowIfNeeded(this); if (Pages.PostInstallPage.FromIso() is not null) Go("postinstall"); SupportPresence.Start(this); CheckAdminAsync(); };
         if (AppServices.Boost.Settings.BoostAuto) AppServices.Boost.SetAuto(true);
+        AppServices.Games.Start();   // jogos do PC: procura, prepara e avisa os novos
         AppServices.AutoMemory.StartIfEnabled();
         AppServices.Energy.Start();
         Accessibility.ApplyScale(RootGrid, AppServices.Settings.UiScale);

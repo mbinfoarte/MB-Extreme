@@ -182,3 +182,46 @@ public class ProcuraDeJogosTests
         Assert.Null(CoverAuto.PickWeb("Jogo Inexistente", web));
     }
 }
+
+public class PreparoAutomaticoTests
+{
+    [Fact]
+    public void PlanoDeTodoJogoTemEnergiaENaoPedeReinicio()
+    {
+        var catalogo = MBExtreme.Core.Tweaks.TweakCatalog.Create(new MBExtreme.Core.Tweaks.TweakStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json")));
+        foreach (var perfil in GameProfiles.All)
+        {
+            var ids = GameAutoPlan.Tweaks(perfil, catalogo);
+            Assert.Equal("perf-power-ultimate", ids[0]);
+            Assert.All(ids, id =>
+            {
+                var t = catalogo.Single(x => x.Id == id);
+                Assert.False(t.RequiresRestart);
+                Assert.Equal(MBExtreme.Core.Tweaks.TweakRisk.Low, t.Risk);
+            });
+            Assert.DoesNotContain("periph-mouse-accel", ids);
+        }
+        Assert.True(GameAutoPlan.IsEnergy("power-min-cpu") && GameAutoPlan.IsEnergy("perf-power-ultimate"));
+        Assert.False(GameAutoPlan.IsEnergy("game-mmcss"));
+    }
+
+    [Fact]
+    public void NaoRepeteNemMexeNoQueFoiDesfeito()
+    {
+        var jogo = new InstalledGame("a", "UFL", GameLauncher.Pc, "", "ufl.exe", null);
+        var s = new GameSettings();
+        Assert.True(GameAutoPlan.Needs(jogo, s, null));
+        Assert.False(GameAutoPlan.Needs(jogo with { ExeName = null }, s, null));
+        s.AutoProfile = true; s.OptimizedAt = DateTime.Now; s.ProfileOffered = GameAutoPlan.Version(null);
+        Assert.False(GameAutoPlan.Needs(jogo, s, null));
+        Assert.True(GameAutoPlan.Ready(s));
+        Assert.True(GameAutoPlan.Needs(jogo, s, GameTitles.Find("Fortnite", null)));   // chegou um Perfil MB para ele
+        Assert.False(GameAutoPlan.Needs(jogo, new GameSettings { NoAuto = true }, null));
+    }
+
+    [Theory]
+    [InlineData("FC27", true)]
+    [InlineData("launcher", false)]
+    [InlineData("javaw", false)]
+    public void NaoVigiaNomeGenerico(string nome, bool vigia) => Assert.Equal(vigia, GameAutoPlan.CanWatch(nome));
+}

@@ -69,15 +69,19 @@ public sealed class GameWatcher : IDisposable
                 return;
             }
 
-            foreach (string name in _games())
+            var games = _games();
+            if (games.Count == 0) return;
+            // uma leitura só da lista de processos: com muitos jogos na biblioteca, perguntar um por um pesaria no PC
+            var wanted = new HashSet<string>(games.Where(g => g.Length > 0), StringComparer.OrdinalIgnoreCase);
+            (string Name, int Pid)? hit = null;
+            foreach (var process in Process.GetProcesses())
             {
-                if (name.Length > 0 && IsRunning(name, out int pid))
-                {
-                    _current = name;
-                    GameStarted?.Invoke(name, pid);
-                    return;
-                }
+                using (process)
+                    if (hit is null && wanted.TryGetValue(process.ProcessName, out string? name)) hit = (name, process.Id);
             }
+            if (hit is not { } found) return;
+            _current = found.Name;
+            GameStarted?.Invoke(found.Name, found.Pid);
         }
     }
 

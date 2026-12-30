@@ -18,10 +18,10 @@ internal sealed class BoostController
         _watcher.GameStarted += (name, pid) =>
         {
             _startedAt = DateTime.Now;
-            StartTitleSessions(name);
+            if (AppServices.License.IsAllowed("gameboost")) StartTitleSessions(name);
             Application.Current?.Dispatcher.BeginInvoke(new Action(() => MBExtreme.UI.Pages.PadProfileHub.OnGameStarted(name)));
             Application.Current?.Dispatcher.BeginInvoke(new Action(() => AppServices.Kbm.OnGameStarted(name)));
-            Application.Current?.Dispatcher.BeginInvoke(new Action(async () => await StartAsync(name, pid)));
+            Application.Current?.Dispatcher.BeginInvoke(new Action(async () => { if (AppServices.License.IsAllowed("gameboost")) await StartAsync(name, pid); }));
         };
         _watcher.GameStopped += name =>
         {
@@ -35,9 +35,10 @@ internal sealed class BoostController
     /// <summary>Perfil automático do jogo: liga os ajustes do Windows do perfil quando o jogo abre (fora da thread da interface).</summary>
     private static void StartTitleSessions(string processName)
     {
+        bool battery = MBExtreme.UI.NativeDisplay.OnBattery() == true;   // notebook sem carregador: a energia fica como está
         foreach (string id in AppServices.GameLibrary.IdsForExe(processName))
         {
-            try { AppServices.GameOptimization.StartSession(id); }
+            try { AppServices.GameOptimization.StartSession(id, battery ? GameAutoPlan.IsEnergy : null); }
             catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException or IOException) { }
         }
     }
@@ -105,7 +106,7 @@ internal sealed class BoostController
         // o perfil do título diz o que o jogo precisa aberto (anti-cheat, launcher): nunca fechar nem pausar
         if (GameTitles.Find(null, game) is { } title) keep.AddRange(title.KeepRunning);
         keep = keep.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var options = new BoostOptions(Settings.BoostCloseApps.ToList(), Settings.BoostSwitchPlan, Settings.BoostCleanMemory, Settings.MemoryAllowlist.ToList(),
+        var options = new BoostOptions(Settings.BoostCloseApps.ToList(), Settings.BoostSwitchPlan && MBExtreme.UI.NativeDisplay.OnBattery() != true, Settings.BoostCleanMemory, Settings.MemoryAllowlist.ToList(),
             Settings.BoostSmart || Settings.BoostCloseWindows, Settings.BoostPauseServices, keep, Settings.BoostCloseWindows);
         try
         {

@@ -53,6 +53,7 @@ internal static class AppServices
 
     public static BoostController Boost { get; } = new();
     public static GameLibraryStore GameLibrary { get; } = new();
+    internal static GameCenter Games { get; } = new();
     public static BottleneckController Bottleneck { get; } = new();
     internal static FanController Fans { get; } = new();
     internal static MBExtreme.UI.Remote.RemoteSupportController RemoteSupport { get; } = new();

@@ -11,6 +11,9 @@ public sealed class AppSettings
     /// <summary>Programas (sem .exe) que contam como jogo no Modo Jogo.</summary>
     public List<string> GameProcesses { get; set; } = new();
 
+    /// <summary>Última vez que as pastas dos discos foram olhadas atrás de jogos.</summary>
+    public DateTime? GameDiskScanAt { get; set; }
+
     /// <summary>Perfis do controle salvos pela pessoa (por tipo de jogo).</summary>
     public List<MBExtreme.Core.Gamepads.PadProfile> PadProfiles { get; set; } = new();
 

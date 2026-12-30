@@ -20,6 +20,7 @@ public sealed class NewsPage : ToolPageBase
     {
         SetStatus("Buscando as versões...");
         var releases = new List<(int Build, string Title, DateTimeOffset At, string Notes)>();
+        bool admin = await UpdateController.IsAdminAsync();   // versões de teste só aparecem para o administrador
         foreach (string repository in AppInfo.UpdateRepositories)
         try
         {
@@ -32,15 +33,17 @@ public sealed class NewsPage : ToolPageBase
                 foreach (var r in doc.RootElement.EnumerateArray())
                 {
                     string tag = r.GetProperty("tag_name").GetString() ?? "";
+                    int build = GitHubReleases.BuildOf(tag), test = admin ? GitHubReleases.TestBuildOf(tag) : 0;
+                    if (build == 0 && test == 0) continue;
                     string body = r.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
                     DateTimeOffset.TryParse(r.TryGetProperty("published_at", out var p) ? p.GetString() : null, out var at);
-                    releases.Add((GitHubReleases.BuildOf(tag), r.TryGetProperty("name", out var n) ? n.GetString() ?? tag : tag, at, GitHubReleases.CleanNotes(body)));
+                    releases.Add((build > 0 ? build : test, r.TryGetProperty("name", out var n) ? n.GetString() ?? tag : tag, at, (build == 0 ? "Versão de teste, só para você.\n" : "") + GitHubReleases.CleanNotes(body)));
                 }
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException) { }
 
-        releases = releases.GroupBy(r => r.Build).Select(g => g.First()).OrderByDescending(r => r.Build).Take(20).ToList();
+        releases = releases.GroupBy(r => r.Build).Select(g => g.OrderBy(r => r.Notes.StartsWith("Versão de teste", StringComparison.Ordinal)).First()).OrderByDescending(r => r.Build).Take(20).ToList();
         Body.Children.Clear();
         if (releases.Count == 0)
         {

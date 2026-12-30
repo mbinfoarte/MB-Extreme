@@ -15,7 +15,7 @@ Programa de otimização e ferramentas para Windows 10/11 x64, da MB InfoArte. I
 
 ## Regras do projeto
 
-- **Fluxo:** prévia, aprovação, implementação. Só enviar ao GitHub quando o dono disser "pode subir".
+- **Fluxo:** prévia, aprovação, implementação. Só enviar ao GitHub quando o dono disser "pode subir". Cada envio vira uma **versão de teste**, que só o administrador recebe. Para todos os clientes, só com o "pode liberar" do dono (ver `lancamento/LEIA-ME.md`).
 - **Textos:** frases curtas e claras para quem não é técnico.
 - **Listas:** em ordem alfabética. Pedidos e chamados ficam na ordem em que chegaram.
 - **Ajustes reversíveis:** todo ajuste do Windows guarda o valor original e se desfaz pela Central Desfazer.

@@ -54,6 +54,37 @@ public class AtualizacaoGitHubTests
     }
 
     [Fact]
+    public void Versao_de_teste_so_chega_ao_administrador()
+    {
+        string list = "[" + Release("teste-146-interno", true, "x [obrigatória]") + "," + Release("beta-145", false, "pública") + "]";
+        // cliente (mesmo no canal beta) e programas antigos: a tag não termina em número
+        Assert.Equal(0, GitHubReleases.BuildOf("teste-146-interno"));
+        Assert.Equal(145, GitHubReleases.Newest(list, includePrerelease: true)!.Build);
+        Assert.Equal(0, MBExtreme.Bootstrap.ReleasePicker.BuildOf("teste-146-interno"));   // instalador pequeno
+        // administrador
+        var test = GitHubReleases.Newest(list, includePrerelease: true, includeTests: true)!;
+        Assert.Equal(146, test.Build);
+        Assert.True(test.Test);
+        Assert.Equal(0, test.MinimumBuild);   // versão de teste nunca trava o programa
+    }
+
+    [Fact]
+    public void Depois_de_liberada_vale_a_publica()
+    {
+        string list = "[" + Release("teste-146-interno", true, "teste") + "," + Release("beta-146", false, "final") + "]";
+        var m = GitHubReleases.Newest(list, true, includeTests: true)!;
+        Assert.False(m.Test);
+        Assert.Equal("final", m.Notes);
+        Assert.Equal(UpdateState.UpToDate, AppUpdates.Evaluate(146, m));   // quem testou já está com ela
+    }
+
+    [Theory]
+    [InlineData("teste-146-interno", 146)]
+    [InlineData("beta-146", 0)]
+    [InlineData("teste-146", 0)]
+    public void Tag_de_teste(string tag, int build) => Assert.Equal(build, GitHubReleases.TestBuildOf(tag));
+
+    [Fact]
     public void Marca_de_obrigatoria_e_compilacao_minima()
     {
         var required = GitHubReleases.Newest(Release("beta-52", true, "Correção de segurança [obrigatória]"), true)!;

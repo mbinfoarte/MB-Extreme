@@ -1,5 +1,8 @@
 # Atualização dentro do programa
 
+## Teste e liberação
+Cada envio publica `teste-N-interno`, que só a conta de administrador recebe. A versão para todos sai com `lancamento/publica.txt` (ver `lancamento/LEIA-ME.md`), e só aí o servidor é avisado.
+
 ## Como funciona
 1. O CI numera cada compilação (0.9.N, N = número da execução) e, ao final, **avisa o servidor** (`POST /v1/admin/app/latest`) com um manifesto: `build`, `version`, `url` (https), `sha256` do instalador, `size`, `notes` e `minimumBuild`.
 2. O programa pergunta ao servidor (`GET /v1/app/latest`) ao abrir e a cada 6 horas.

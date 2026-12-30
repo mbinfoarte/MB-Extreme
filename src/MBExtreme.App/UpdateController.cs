@@ -117,11 +117,24 @@ internal sealed class UpdateController
         string url = AppServices.License.Config.ServerUrl;
         if (url.Length > 0) best = await AppUpdates.CheckAsync(Http, url);
         bool beta = AppServices.Settings.BetaUpdates || AppInfo.Channel == "Beta";
-        var github = await GitHubReleases.CheckAnyAsync(Http, AppInfo.UpdateRepositories, beta);
+        var github = await GitHubReleases.CheckAnyAsync(Http, AppInfo.UpdateRepositories, beta, await IsAdminAsync());
         if (github is not null && (best is null || github.Build > best.Build))
             best = best is null ? github : github with { MinimumBuild = Math.Max(github.MinimumBuild, best.MinimumBuild) };
         return best;
     }
+
+    /// <summary>
+    /// A conta deste PC é de administrador? Quem decide é o servidor. Só ela recebe as versões de teste; sem internet, sem conta
+    /// ou com erro, vale a versão pública.
+    /// </summary>
+    internal static async Task<bool> IsAdminAsync()
+    {
+        if (!Controls.InviteApi.Ready) return false;
+        try { return await Controls.InviteApi.Client.AdminSupportListAsync(Controls.InviteApi.License, Controls.InviteApi.Device) is not null; }
+        catch (Exception ex) when (ex is MBExtreme.Core.Licensing.LicenseNetworkException or System.Text.Json.JsonException or HttpRequestException or TaskCanceledException) { return false; }
+    }
+
+    private static string Kind(UpdateManifest m) => m.Test ? "Versão de teste (só para você, administrador)" : "Nova versão disponível";
 
     /// <summary>Ao abrir, a cada 15 minutos e ao voltar para a janela: atualização obrigatória cobre a tela; as outras são baixadas sozinhas (ou só avisadas).</summary>
     public async Task CheckAsync()
@@ -135,7 +148,7 @@ internal sealed class UpdateController
         string news = string.IsNullOrWhiteSpace(manifest.Notes) ? "" : "\n" + Shorten(manifest.Notes);
         if (state == UpdateState.Available)
             AppServices.Notices.Add(new MBExtreme.Core.Notices.Notice("update-" + manifest.Build, MBExtreme.Core.Notices.NoticeKind.Update,
-                "Versão nova do MB Extreme", $"Compilação {manifest.Build} disponível." + (AppServices.Settings.AutoUpdate ? " Baixando sozinha." : " Clique para atualizar."), DateTime.Now));
+                manifest.Test ? "Versão de teste para você" : "Versão nova do MB Extreme", $"Compilação {manifest.Build} disponível." + (AppServices.Settings.AutoUpdate ? " Baixando sozinha." : " Clique para atualizar."), DateTime.Now));
         switch (state)
         {
             case UpdateState.Required:
@@ -146,7 +159,7 @@ internal sealed class UpdateController
                 await DownloadQuietlyAsync(manifest);
                 break;
             case UpdateState.Available:
-                ShowBanner($"Nova versão disponível: compilação {manifest.Build}." + news, "Atualizar agora");
+                ShowBanner($"{Kind(manifest)}: compilação {manifest.Build}." + news, "Atualizar agora");
                 break;
         }
     }
@@ -168,7 +181,8 @@ internal sealed class UpdateController
     /// <summary>"Atualizar sozinho": baixa em segundo plano (com conferência do SHA-256) e oferece reiniciar agora ou instalar ao fechar.</summary>
     private async Task DownloadQuietlyAsync(UpdateManifest manifest)
     {
-        if (_ready is not null) { ShowReady(manifest); return; }
+        if (_ready is not null && _ready.EndsWith($"-{manifest.Build}.exe", StringComparison.OrdinalIgnoreCase)) { ShowReady(manifest); return; }
+        _ready = null;   // saiu outra mais nova depois do download: baixa a mais nova
         _busy = true;
         try
         {
@@ -182,14 +196,14 @@ internal sealed class UpdateController
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or TaskCanceledException or UnauthorizedAccessException)
         {
             // falhou em silêncio: na próxima verificação tenta de novo; o aviso manual continua disponível
-            ShowBanner($"Nova versão disponível: compilação {manifest.Build}.", "Atualizar agora");
+            ShowBanner($"{Kind(manifest)}: compilação {manifest.Build}.", "Atualizar agora");
         }
         finally { _busy = false; }
     }
 
     private void ShowReady(UpdateManifest manifest)
     {
-        ShowBanner($"Atualização pronta: compilação {manifest.Build}. Clique em \"Reiniciar e atualizar\" ou ela instala sozinha quando você fechar o programa.", "Reiniciar e atualizar");
+        ShowBanner($"{(manifest.Test ? "Versão de teste pronta (só para você)" : "Atualização pronta")}: compilação {manifest.Build}. Clique em \"Reiniciar e atualizar\" ou ela instala sozinha quando você fechar o programa.", "Reiniciar e atualizar");
         _installOnExit = true;
         _later.Content = "Ao fechar";
     }

@@ -5,7 +5,11 @@ using System.Text.Json;
 namespace MBExtreme.Core.Update;
 
 /// <summary>O que o servidor diz sobre a versão mais nova: número da compilação, onde baixar e a impressão digital do arquivo.</summary>
-public sealed record UpdateManifest(int Build, string Version, string Url, string Sha256, long Size, string Notes, int MinimumBuild);
+public sealed record UpdateManifest(int Build, string Version, string Url, string Sha256, long Size, string Notes, int MinimumBuild)
+{
+    /// <summary>Versão de teste: só a conta de administrador recebe.</summary>
+    public bool Test { get; init; }
+}
 
 public enum UpdateState { UpToDate, Available, Required }
 

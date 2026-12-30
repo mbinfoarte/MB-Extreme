@@ -29,10 +29,7 @@ public sealed class AboutPage : ToolPageBase
             AppServices.Settings.Save();
             SetStatus(i == 0 ? "Versões novas serão baixadas sozinhas; você escolhe reiniciar agora ou instalar ao fechar." : "O programa só avisa quando sair versão nova.", "OkBrush");
         }));
-        var beta = new CheckBox { Content = "Receber também as versões de teste (beta)", IsChecked = AppServices.Settings.BetaUpdates, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 8, 0, 0) };
-        beta.Click += (_, _) => { AppServices.Settings.BetaUpdates = beta.IsChecked == true; AppServices.Settings.Save(); };
-        updates.Children.Add(beta);
-        updates.Children.Add(Muted("O MB Extreme procura versão nova ao abrir e a cada 6 horas. Antes de instalar, ele confere a impressão digital (SHA-256) do instalador; se não bater, o arquivo é apagado. Versões marcadas como obrigatórias precisam ser instaladas para continuar usando.", 11.5));
+        updates.Children.Add(Muted("O MB Extreme procura versão nova ao abrir e a cada 15 minutos. Antes de instalar, ele confere a impressão digital (SHA-256) do instalador; se não bater, o arquivo é apagado. Versões marcadas como obrigatórias precisam ser instaladas para continuar usando.", 11.5));
         Body.Children.Add(CardOf(updates));
 
         var videos = new CheckBox { Content = "Avisar quando sair vídeo novo no canal da MB InfoArte", IsChecked = AppServices.Settings.NotifyNewVideos, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 6, 0, 0) };

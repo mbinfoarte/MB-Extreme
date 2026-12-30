@@ -1,0 +1,76 @@
+name: Liberar para todos
+
+# Pega a versão de teste já aprovada e publica para todos os clientes, com os MESMOS arquivos (não compila de novo).
+# Começa quando lancamento/publica.txt muda. O arquivo tem só o número da compilação aprovada (ex.: 146).
+# O texto que o cliente vê em "O que há de novo" fica em lancamento/novidades.md.
+on:
+  push:
+    branches: [claude/elegant-bohr-w9chcw]
+    paths: ["lancamento/publica.txt"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: liberar
+  cancel-in-progress: false
+
+jobs:
+  liberar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ secrets.RELEASES_TOKEN != '' && 'mbinfoarte/MB-Extreme-Download' || github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir e publicar
+        run: |
+          set -euo pipefail
+          N="$(tr -d '[:space:]' < lancamento/publica.txt)"
+          [[ "$N" =~ ^[0-9]+$ ]] || { echo "::error::lancamento/publica.txt precisa ter só o número da compilação."; exit 1; }
+          TESTE="teste-$N-interno"
+          ATUAL="$(gh api "repos/$GH_REPO/releases/latest" -q .tag_name)"
+          (( N > ${ATUAL##*-} )) || { echo "::error::A compilação $N não é mais nova que a pública ($ATUAL)."; exit 1; }
+          COMMIT="$(gh api "repos/$GH_REPO/releases/tags/$TESTE" -q .target_commitish)"
+
+          mkdir arquivos && cd arquivos
+          gh release download "$TESTE"
+          sed -i 's/\r$//' MBExtreme-Setup.exe.sha256   # gerado no Windows
+          sha256sum -c MBExtreme-Setup.exe.sha256
+          # cópias com o nome antigo: programas e links antigos ainda procuram por elas
+          cp MBExtreme-Setup.exe MBExtreme-Beta-Setup.exe
+          sed 's/MBExtreme-Setup.exe/MBExtreme-Beta-Setup.exe/' MBExtreme-Setup.exe.sha256 > MBExtreme-Beta-Setup.exe.sha256
+          cp MBExtreme-portatil-win-x64.zip MBExtreme-Beta-portatil-win-x64.zip
+          cd ..
+
+          { echo "## Novidades"; echo; cat lancamento/novidades.md; echo; echo "---"
+            echo "Compilação $N. Baixe MBExtreme-Setup.exe para instalar (pede permissão de administrador) ou o MBExtreme-Instalar.exe, que é pequeno e baixa a versão mais nova. MBExtreme-portatil-win-x64.zip é a versão sem instalação. (Os arquivos com Beta no nome são cópias para quem ainda está numa versão antiga.) Crie um ponto de restauração do Windows antes de aplicar ajustes."
+          } > notas.md
+
+          # rascunho primeiro: ninguém recebe uma versão com arquivo faltando
+          gh release create "beta-$N" arquivos/* --target "$COMMIT" --draft --title "MB Extreme Setup - compilação $N" --notes-file notas.md
+          gh release edit "beta-$N" --draft=false --latest
+
+      - name: Avisar o servidor da nova versão
+        continue-on-error: true
+        env:
+          UPDATE_URL: ${{ vars.MBX_SERVER_URL }}
+          UPDATE_TOKEN: ${{ secrets.MBX_UPDATE_TOKEN }}
+          DOWNLOAD_BASE: ${{ vars.MBX_DOWNLOAD_BASE }}
+        run: |
+          [ -n "$UPDATE_URL" ] && [ -n "$UPDATE_TOKEN" ] || { echo "Servidor de atualização não configurado; pulando."; exit 0; }
+          N="$(tr -d '[:space:]' < lancamento/publica.txt)"
+          BASE="${DOWNLOAD_BASE:-https://github.com/$GH_REPO/releases/download/beta-$N}"
+          jq -n --argjson build "$N" --arg url "${BASE%/}/MBExtreme-Setup.exe" --arg sha "$(cut -d' ' -f1 arquivos/MBExtreme-Setup.exe.sha256)" \
+            --argjson size "$(stat -c%s arquivos/MBExtreme-Setup.exe)" \
+            '{build:$build,version:"0.9.\($build)",url:$url,sha256:$sha,size:$size,notes:"Nova versão do MB Extreme.",minimumBuild:0}' |
+            curl -fsS -X POST "${UPDATE_URL%/}/v1/admin/app/latest" -H "Authorization: Bearer $UPDATE_TOKEN" -H "Content-Type: application/json" --data-binary @-
+
+      # os testes ocupam espaço na lista que o programa lê: ficam só os 5 mais novos
+      - name: Apagar versões de teste antigas
+        continue-on-error: true
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" -q '.[].tag_name' | grep -E '^teste-[0-9]+-interno$' | sort -t- -k2,2nr | tail -n +6 |
+            while read -r t; do gh release delete "$t" --yes --cleanup-tag; done

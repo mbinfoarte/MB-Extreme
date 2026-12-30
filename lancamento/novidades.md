@@ -1,0 +1,2 @@
+- Promoção de verão com 20% no plano de 1 ano, de 05/01 a 31/01.
+- Conta e licença: nomes e botões aparecem inteiros.

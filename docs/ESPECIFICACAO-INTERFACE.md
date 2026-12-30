@@ -98,6 +98,6 @@ O objetivo é ter dentro do app o que o usuário hoje busca em programas separad
 ## 8. Pontos em aberto
 
 - Confirmar a stack: .NET 8 com WPF (recomendada para esse visual) ou Tauri com Rust.
-- Nome final e logotipo (o nome "MB Extreme" é nosso; logotipo da MB InfoArt aplicado (ícone do app e menu)).
+- Nome final e logotipo (o nome "MB Extreme" é nosso; logotipo da MB InfoArte aplicado (ícone do app e menu)).
 - Menu em abas no topo ou lateral.
 - Idiomas: português primeiro; inglês depois?

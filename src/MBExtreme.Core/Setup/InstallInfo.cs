@@ -12,7 +12,7 @@ public static class InstallInfo
     public const string FolderName = "MB Extreme";
     private const string LegacyShortcutName = "MB Extreme";
     private const string PreviousShortcutName = "MB Extreme Beta";
-    public const string Publisher = "MB InfoArt";
+    public const string Publisher = "MB InfoArte";
     public const string Version = AppInfo.DisplayVersion;
     public const string ExecutableName = "MBExtreme.exe";
     public const string UninstallKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MBExtreme";

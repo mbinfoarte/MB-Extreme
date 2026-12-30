@@ -60,7 +60,7 @@ Enquanto estiver `false`, o beta continua aberto e nada muda para quem testa.
 
 ### Etapa 5 — Nossas redes, ofertas e parceiros — FEITA (links, cupons e parceiros em `config/canal.json`)
 No estilo da tela que você mostrou, com as cores da MB:
-- Topo com o logo e o nome da MB InfoArt, botões **Inscrever-se** e **Seja membro**.
+- Topo com o logo e o nome da MB InfoArte, botões **Inscrever-se** e **Seja membro**.
 - Cartões das redes (YouTube, Instagram, TikTok, Facebook, WhatsApp, site).
 - **Ofertas**: grupos de promoções (WhatsApp/Telegram).
 - **Parceiros com cupom**: logo, descrição, cupom com botão "Copiar" e "Ver oferta".

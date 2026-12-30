@@ -13,6 +13,9 @@ internal sealed record SideItem(string Key, string Title, string Icon);
 /// <summary>Uma seção do menu lateral (título em maiúsculas; vazio = sem título).</summary>
 internal sealed record SideSection(string Header, IReadOnlyList<SideItem> Items);
 
+/// <summary>Uma área do trilho do menu: ícone e nome curto no trilho, nome inteiro no alto da coluna e os módulos dela.</summary>
+internal sealed record MenuArea(string Title, string Short, string Icon, IReadOnlyList<SideItem> Items);
+
 internal static class NavigationMap
 {
     // Ícones: fonte "Segoe MDL2 Assets", que já vem no Windows 10 e 11.
@@ -107,7 +110,7 @@ internal static class NavigationMap
             new("shredder", "Destruir arquivos", "Apaga de forma definitiva, sem recuperação.", "\uE74D", "Ferramentas"),
             new("autoshutdown", "Desligamento automático", "Desliga ou reinicia o PC no horário.", "\uE7E8", "Ferramentas"),
         }),
-        new("sup", "Suporte", "Ajuda do suporte da MB InfoArt por acesso remoto.", "\uE8F2", new Tile[]
+        new("sup", "Suporte", "Ajuda do suporte da MB InfoArte por acesso remoto.", "\uE8F2", new Tile[]
         {
             new("a11y", "Acessibilidade e tamanho", "Interface maior ou menor, teclado e Narrador.", "\uE776", ""),
             new("social", "Nossas redes", "Canal, redes sociais, ofertas e parceiros com cupom.", "\uE716", ""),
@@ -147,8 +150,8 @@ internal static class NavigationMap
         }),
         new("Jogos", new SideItem[]
         {
-            new("bench", "Benchmark", "\uE9D9"),
-            new("hub-games", "Biblioteca de Jogos", "\uE7FC"),
+            new("bench", "Benchmark", "\uEC4A"),
+            new("hub-games", "Biblioteca de Jogos", "\uE8F1"),
             new("hub-control", "Controle", "\uE7FC"),
         }),
         new("Manutenção", new SideItem[]
@@ -157,7 +160,7 @@ internal static class NavigationMap
             new("hub-drivers", "Drivers e BIOS", "\uE896"),
             new("memory", "Memória", "\uE950"),
             new("hub-otimizar", "Otimizar", "\uE945"),
-            new("hub-format", "Pós-Formatação", "\uE896"),
+            new("hub-format", "Pós-Formatação", "\uE777"),
             new("programs", "Programas", "\uE71D"),
         }),
         new("Meu computador", new SideItem[]
@@ -177,6 +180,22 @@ internal static class NavigationMap
     };
 
     /// <summary>
+    /// As áreas do trilho, na ordem de cima para baixo (Painel e Ao vivo ficam antes, direto no trilho). A última é a ajuda, no pé do trilho.
+    /// </summary>
+    public static IReadOnlyList<MenuArea> Areas { get; } = Sidebar.Skip(1).Select(s => s.Header switch
+    {
+        "Criar conteúdo" => new MenuArea(s.Header, "Criar", "\uE714", s.Items),
+        "Internet e proteção" => new MenuArea(s.Header, "Internet", "\uE774", s.Items),
+        "Jogos" => new MenuArea(s.Header, "Jogos", "\uE7FC", s.Items),
+        "Manutenção" => new MenuArea(s.Header, "Manutenção", "\uE90F", s.Items),
+        "Meu computador" => new MenuArea(s.Header, "Meu PC", "\uE7F8", s.Items),
+        _ => new MenuArea("Ajuda e contato", "Ajuda", "\uE897", s.Items),
+    }).ToList();
+
+    /// <summary>A área onde o módulo fica (null para Painel, Ao vivo e telas fora do menu).</summary>
+    public static MenuArea? AreaOf(string? sideKey) => Areas.FirstOrDefault(a => a.Items.Any(i => i.Key == sideKey));
+
+    /// <summary>
     /// Telas que juntam várias ferramentas em abas (chave da tela → abas em ordem). Abrir uma ferramenta que está numa delas
     /// (pelo Painel, pela busca, por um atalho) abre a tela com a aba certa e destaca o item no menu. Uma aba pode ser outra
     /// tela de abas (ex.: Otimizar › Limpeza › Memória).
@@ -184,7 +203,7 @@ internal static class NavigationMap
     public static IReadOnlyDictionary<string, (string Title, string Key)[]> Hubs { get; } = new Dictionary<string, (string, string)[]>
     {
         // Administrador: só a conta de administrador vê no menu (o servidor confere a conta em cada chamada)
-        ["admin"] = new[] { ("Atendimento técnico", "service"), ("Site", "admin-site"), ("Suporte ao vivo", "admin-live") },
+        ["admin"] = new[] { ("Site", "admin-site"), ("Suporte ao vivo", "admin-live") },
         ["programs"] = new[] { ("Instalar", "programs-install"), ("Atualizar", "programs-installed"), ("Desinstalador", "uninstaller"), ("Aplicativos do Windows", "debloat") },
         ["hub-control"] = new[]
         {
@@ -222,7 +241,7 @@ internal static class NavigationMap
             ("Atualizar drivers", "drivers"), ("BIOS e atualizações", "bios"), ("Otimização da BIOS", "bios-tune"), ("Receita de BIOS", "recipe"), ("Remover drivers", "driver-removal"),
         },
         ["hub-seguranca"] = new[] { ("Proteção do Windows", "security"), ("Pontos de restauração", "restorepoints"), ("Central Desfazer", "undo") },
-        ["hub-format"] = new[] { ("Pós-Formatação", "postinstall"), ("Criar ISO", "iso-create"), ("Reinstalar sem pendrive", "reinstall"), ("Backup para formatar", "formatbackup") },
+        ["hub-format"] = new[] { ("Pós-Formatação", "postinstall"), ("Criar ISO", "iso-create"), ("Reinstalar sem pendrive", "reinstall"), ("Backup para formatar", "formatbackup"), ("Atendimento técnico", "service") },
         ["hub-sobre"] = new[] { ("Sobre", "about"), ("Sugestões", "suggest") },
         // Biblioteca de Jogos: Início primeiro e as abas na ordem do uso; dentro de Desempenho e Ajustes, ordem alfabética.
         // As telas continuam também nos grupos Otimizar e Testes e hardware do Painel, para quem procura por lá.
@@ -255,7 +274,7 @@ internal static class NavigationMap
         ["driver-removal"] = ("\uE74D", "limpar driver antigo"),
         ["security"] = ("\uE72E", "antivírus e firewall"), ["restorepoints"] = ("\uE81C", "voltar o Windows"), ["undo"] = ("\uE7A7", "desfazer ajustes"),
         ["postinstall"] = ("\uE896", "Windows novo pronto"), ["iso-create"] = ("\uE958", "a sua ISO do Windows"), ["reinstall"] = ("\uE777", "instalar pelo próprio disco"), ["formatbackup"] = ("\uE74E", "drivers e Wi-Fi"),
-        ["support"] = ("\uE716", "acesso remoto"), ["service"] = ("\uE90F", "empresas e visitas"), ["admin-site"] = ("\uE774", "painel do site"), ["admin-live"] = ("\uE8F2", "quem pediu ajuda"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
+        ["support"] = ("\uE716", "acesso remoto"), ["service"] = ("\uE90F", "clientes, visitas e selo"), ["admin-site"] = ("\uE774", "painel do site"), ["admin-live"] = ("\uE8F2", "quem pediu ajuda"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
         ["bottleneck"] = ("\uE9D9", "o que segura o FPS"), ["gamefps"] = ("\uE7FC", "FPS e 1% low"),
         ["games-home"] = ("\uE80F", "último jogo e atalhos"), ["gamelibrary"] = ("\uE7FC", "seus jogos instalados"), ["gameboost"] = ("\uE945", "prepara o PC para jogar"),
         ["hub-games-perf"] = ("\uE9D9", "FPS e gargalos"), ["hub-games-tune"] = ("\uE713", "ajustes do Windows para jogos"), ["fps"] = ("\uE7F4", "FPS por cima do jogo"),

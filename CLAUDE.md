@@ -1,6 +1,6 @@
 # MB Extreme · guia para o Claude Code
 
-Programa de otimização e ferramentas para Windows 10/11 x64, da MB InfoArt. Interface e textos em **português do Brasil**, tema **preto e amarelo**.
+Programa de otimização e ferramentas para Windows 10/11 x64, da MB InfoArte. Interface e textos em **português do Brasil**, tema **preto e amarelo**.
 
 ## Stack e projetos
 

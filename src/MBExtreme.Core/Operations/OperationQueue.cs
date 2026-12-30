@@ -39,34 +39,66 @@ public sealed class OperationQueue
         {
             var items = operations.Select(o => new QueueItem(o, OperationState.Pending, "Na fila.", null)).ToList();
             foreach (var item in items) Changed?.Invoke(item);
-            for (int i = 0; i < items.Count; i++)
+            for (int i = 0; i < items.Count; i++) RunOne(items, i, progress, ct);
+            return items;
+        }
+        finally
+        {
+            Volatile.Write(ref _running, 0);
+        }
+    }
+
+    /// <summary>Roda a operação da posição <paramref name="i"/>, com diário e avisos.</summary>
+    private void RunOne(IList<QueueItem> items, int i, IProgress<string>? progress, CancellationToken ct)
+    {
+        var operation = items[i].Operation;
+        if (ct.IsCancellationRequested)
+        {
+            items[i] = items[i] with { State = OperationState.Cancelled, Message = "Cancelada antes de começar." };
+            Changed?.Invoke(items[i]);
+            return;
+        }
+
+        var entry = _journal.Begin(operation.Info, _clock());
+        items[i] = items[i] with { State = OperationState.Running, Message = "Em andamento...", Entry = entry };
+        Changed?.Invoke(items[i]);
+        progress?.Report(operation.Info.Title);
+
+        OperationResult result;
+        try { result = operation.Execute(progress, ct); }
+        catch (OperationCanceledException) { result = new OperationResult(OperationState.Cancelled, "Cancelada."); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException
+                                       or IOException or System.ComponentModel.Win32Exception or ArgumentException or TimeoutException)
+        {
+            result = OperationResult.Fail(Friendly(ex));
+        }
+
+        entry = _journal.Finish(entry, result, _clock());
+        items[i] = items[i] with { State = result.State, Message = result.Message, Entry = entry };
+        Changed?.Invoke(items[i]);
+    }
+
+    /// <summary>
+    /// Roda até <paramref name="atOnce"/> operações ao mesmo tempo, ocupando a fila. Só para instalação de programas pelo winget: os downloads
+    /// andam juntos e o próprio winget faz as instalações esperarem uma pela outra. O diário e os avisos são os mesmos de <see cref="Run"/>.
+    /// </summary>
+    public IReadOnlyList<QueueItem> RunTogether(IReadOnlyList<IOperation> operations, int atOnce, CancellationToken ct = default)
+    {
+        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
+            throw new InvalidOperationException("Já existe uma operação em andamento. Espere terminar para começar outra.");
+        try
+        {
+            var items = operations.Select(o => new QueueItem(o, OperationState.Pending, "Na fila.", null)).ToArray();
+            foreach (var item in items) Changed?.Invoke(item);
+            int next = -1;
+            void Work()
             {
-                var operation = items[i].Operation;
-                if (ct.IsCancellationRequested)
-                {
-                    items[i] = items[i] with { State = OperationState.Cancelled, Message = "Cancelada antes de começar." };
-                    Changed?.Invoke(items[i]);
-                    continue;
-                }
-
-                var entry = _journal.Begin(operation.Info, _clock());
-                items[i] = items[i] with { State = OperationState.Running, Message = "Em andamento...", Entry = entry };
-                Changed?.Invoke(items[i]);
-                progress?.Report(operation.Info.Title);
-
-                OperationResult result;
-                try { result = operation.Execute(progress, ct); }
-                catch (OperationCanceledException) { result = new OperationResult(OperationState.Cancelled, "Cancelada."); }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException
-                                               or IOException or System.ComponentModel.Win32Exception or ArgumentException or TimeoutException)
-                {
-                    result = OperationResult.Fail(Friendly(ex));
-                }
-
-                entry = _journal.Finish(entry, result, _clock());
-                items[i] = items[i] with { State = result.State, Message = result.Message, Entry = entry };
-                Changed?.Invoke(items[i]);
+                int i;
+                while ((i = Interlocked.Increment(ref next)) < items.Length) RunOne(items, i, null, ct);
             }
+            var threads = Enumerable.Range(0, Math.Clamp(atOnce, 1, Math.Max(1, items.Length)))
+                .Select(_ => Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            Task.WaitAll(threads);
             return items;
         }
         finally

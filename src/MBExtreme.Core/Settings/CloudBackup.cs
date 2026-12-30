@@ -23,7 +23,7 @@ public static partial class CloudBackup
     /// <summary>Coisas deste PC (posição de janela, datas de avisos, caminhos, estado de jogo aberto) que não devem ir para outro.</summary>
     private static readonly HashSet<string> MachineOnly = new(StringComparer.OrdinalIgnoreCase)
     {
-        "WidgetX", "WidgetY", "LastHealthScore", "LastHealthUtc", "LicenseLastSeenUtcTicks", "LoginPromptSnoozeUtc", "RatingFirstUseUtc", "RatingSnoozeUtc", "RatingDone",
+        "WidgetX", "WidgetY", "LastHealthScore", "LastHealthUtc", "LicenseLastSeenUtcTicks", "LoginPromptSnoozeUtc", "RatingImproved", "RatingSnoozeUtc", "RatingDone",
         "BetaNoticeHiddenBuild", "DismissedVideoId", "ProcessProfileStartup", "ProcessProfileTweaks", "ProcessProfile", "CleanupFreedTotalBytes",
         "BiosLog", "StudioPixOwnImage", "PcMode", "LastBackupUtc", "LastBackupHash",
     };

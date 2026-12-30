@@ -18,9 +18,9 @@ public sealed class AppRemovalOperation(BloatApp app) : IOperation
     }
 }
 
-/// <summary>Instalar ou atualizar um programa pelo winget (uma operação por vez na fila).</summary>
+/// <summary>Instalar ou atualizar um programa pelo winget. <paramref name="onProgress"/> recebe o andamento do download e da instalação.</summary>
 [SupportedOSPlatform("windows")]
-public sealed class WingetOperation(string id, string title, bool upgrade) : IOperation
+public sealed class WingetOperation(string id, string title, bool upgrade, string arch = "", bool store = false, Action<InstallProgress>? onProgress = null) : IOperation
 {
     public OperationInfo Info { get; } = new((upgrade ? "winget.upgrade." : "winget.install.") + id, OperationKind.Program,
         (upgrade ? "Atualizar: " : "Instalar: ") + title, Typical: TimeSpan.FromMinutes(2));
@@ -28,7 +28,7 @@ public sealed class WingetOperation(string id, string title, bool upgrade) : IOp
     public OperationResult Execute(IProgress<string>? progress, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var r = upgrade ? WingetService.UpgradeDetailed(id) : WingetService.InstallDetailed(id);
+        var r = upgrade ? WingetService.UpgradeDetailed(id, onProgress) : WingetService.InstallDetailed(id, arch, store, onProgress);
         return r.Ok ? (r.RebootRequired ? OperationResult.Reboot(r.Message) : OperationResult.Ok(r.Message)) : OperationResult.Fail(r.Message);
     }
 }

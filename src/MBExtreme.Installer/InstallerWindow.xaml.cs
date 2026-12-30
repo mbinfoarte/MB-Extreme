@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Threading;
+using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using MBExtreme.Core.Setup;
 
@@ -13,41 +12,23 @@ public partial class InstallerWindow : Window
 {
     private enum State { Welcome, Installing, Done, Failed }
 
-    private static readonly (string Glyph, string Title, string Text)[] SlideInfo =
-    {
-        ("▤", "Tudo organizado no menu", "Otimizar, Rede, Windows e Ferramentas: cada grupo reúne o que você precisa."),
-        ("✔", "Você escolhe cada ajuste", "Cada ajuste mostra o risco e o que se perde. Marque, aplique e pronto."),
-        ("◔", "Acompanhe cada passo", "Uma janela com porcentagem mostra o que está sendo feito, e você pode parar."),
-        ("↺", "Sempre dá para voltar", "O valor original é guardado antes de mudar. Restaurar originais desfaz tudo."),
-    };
-
-    private readonly List<Border> _dots = new();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(4.5) };
     private State _state = State.Welcome;
     private string _directory = InstallInfo.DefaultDirectory;
-    private int _slide;
 
     public InstallerWindow()
     {
         InitializeComponent();
         DirectoryBox.Text = _directory;
-        for (int i = 0; i < SlideInfo.Length; i++)
-        {
-            int index = i;
-            var dot = new Border { Style = (Style)FindResource("Dot") };
-            dot.MouseLeftButtonUp += (_, _) => ShowSlide(index);
-            _dots.Add(dot);
-            DotsPanel.Children.Add(dot);
-        }
-        _timer.Tick += (_, _) => ShowSlide((_slide + 1) % SlideInfo.Length);
-        ShowSlide(0);
+        Loaded += (_, _) => Spin();
+        // Alt+F4 no meio da cópia deixaria o programa pela metade
+        Closing += (_, e) => e.Cancel = _state == State.Installing;
 
         // atualização pedida pelo próprio programa: instala por cima na mesma pasta, sem perguntar nada
         _update = UpdateArgs.Parse(Environment.GetCommandLineArgs().Skip(1));
         if (_update.Update)
         {
             if (_update.Folder is { } folder) { _directory = folder; DirectoryBox.Text = folder; }
-            Title = InstallInfo.AppName + " — atualizando";
+            Title = "Atualizando o MB Extreme";
             Loaded += async (_, _) =>
             {
                 await WaitForOldVersionAsync();
@@ -78,29 +59,32 @@ public partial class InstallerWindow : Window
         }
     }
 
-    private void ShowSlide(int index)
-    {
-        _slide = index;
-        SlideGlyph.Text = SlideInfo[index].Glyph;
-        SlideTitle.Text = SlideInfo[index].Title;
-        SlideText.Text = SlideInfo[index].Text;
-        for (int i = 0; i < _dots.Count; i++)
-            _dots[i].Background = i == index ? (Brush)FindResource("AccentBrush") : new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A));
+    private string WorkingTitle => _update.Update ? "Atualizando o MB Extreme" : "Instalando o MB Extreme";
 
-        // Reinicia o tempo para a pessoa conseguir ler depois de trocar o slide manualmente.
-        _timer.Stop();
-        _timer.Start();
+    /// <summary>Gira a engrenagem (parada quando a pessoa desligou as animações do Windows).</summary>
+    private void Spin()
+    {
+        if (!SystemParameters.ClientAreaAnimation) return;
+        GearTurn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(7)) { RepeatBehavior = RepeatBehavior.Forever });
+        RingTurn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(360, 0, TimeSpan.FromSeconds(4)) { RepeatBehavior = RepeatBehavior.Forever });
     }
 
-    private void PreviousSlide_Click(object sender, RoutedEventArgs e) =>
-        ShowSlide((_slide + SlideInfo.Length - 1) % SlideInfo.Length);
-
-    private void NextSlide_Click(object sender, RoutedEventArgs e) =>
-        ShowSlide((_slide + 1) % SlideInfo.Length);
-
-    private void TitleBar_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void StopSpin()
     {
-        if (e.ChangedButton == System.Windows.Input.MouseButton.Left) DragMove();
+        GearTurn.BeginAnimation(RotateTransform.AngleProperty, null);
+        RingTurn.BeginAnimation(RotateTransform.AngleProperty, null);
+    }
+
+    private void Window_Drag(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) DragMove();
+    }
+
+    private void Options_Click(object sender, RoutedEventArgs e)
+    {
+        bool open = OptionsPanel.Visibility != Visibility.Visible;
+        OptionsPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        OptionsButton.Content = open ? "Esconder opções" : "Mudar opções";
     }
 
     private void ChangeDirectory_Click(object sender, RoutedEventArgs e)
@@ -125,7 +109,7 @@ public partial class InstallerWindow : Window
                 await InstallAsync();
                 break;
             case State.Done:
-                if (LaunchBox.IsChecked == true) Launch();
+                Launch();
                 Close();
                 break;
             default:
@@ -157,19 +141,17 @@ public partial class InstallerWindow : Window
         }
 
         _state = State.Installing;
+        Title = TitleText.Text = WorkingTitle;
         WelcomePage.Visibility = Visibility.Collapsed;
         InstallPage.Visibility = Visibility.Visible;
-        CancelButton.Visibility = Visibility.Collapsed;
         CloseButton.Visibility = Visibility.Collapsed;
-        StatusPanel.Visibility = Visibility.Visible;
-        PercentText.Visibility = Visibility.Visible;
-        Bar.Visibility = Visibility.Visible;
-        PrimaryButton.IsEnabled = false;
-        StatusText.Text = "Preparando a instalação";
+        Buttons.Visibility = Visibility.Collapsed;
+        StatusText.Text = "Preparando";
 
         var options = new InstallOptions(_directory, DesktopBox.IsChecked == true, StartMenuBox.IsChecked == true, WidgetBox.IsChecked == true, TrayBox.IsChecked == true);
         var progress = new Progress<(double Percent, string Message)>(p =>
         {
+            if (_state != State.Installing) return;   // aviso atrasado, depois do fim
             Bar.Value = p.Percent;
             PercentText.Text = $"{Math.Round(p.Percent)}%";
             StatusText.Text = p.Message;
@@ -179,20 +161,28 @@ public partial class InstallerWindow : Window
         {
             await Task.Run(() => InstallRunner.Run(options, progress));
             _state = State.Done;
-            StatusText.Text = "Instalação concluída.";
-            CloseButton.Visibility = Visibility.Visible;
-            LaunchBox.Visibility = Visibility.Visible;
-            PrimaryButton.Content = "Concluir";
+            Bar.Value = 100;
+            TitleText.Text = "Tudo pronto!";
+            StatusText.Text = _update.Update ? "Abrindo o MB Extreme" : "O MB Extreme já está no seu PC.";
+            PercentText.Visibility = Visibility.Collapsed;
+            PrimaryButton.Content = "Abrir o MB Extreme";
         }
         catch (Exception ex)
         {
             _state = State.Failed;
-            StatusText.Text = "Não foi possível instalar: " + ex.Message;
+            TitleText.Text = "Não deu para instalar";
+            StatusText.Text = ex.Message;
             StatusText.Foreground = (Brush)FindResource("BadBrush");
-            CloseButton.Visibility = Visibility.Visible;
+            PercentText.Visibility = Visibility.Collapsed;
             PrimaryButton.Content = "Fechar";
         }
 
-        PrimaryButton.IsEnabled = true;
+        StopSpin();
+        CloseButton.Visibility = Visibility.Visible;
+        OptionsButton.Visibility = Visibility.Collapsed;
+        // na atualização o programa abre sozinho: não precisa de botão (a não ser que dê erro)
+        if (_update.Update && _state == State.Done) return;
+        Buttons.Visibility = Visibility.Visible;
+        PrimaryButton.Focus();
     }
 }

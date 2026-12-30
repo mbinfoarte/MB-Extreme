@@ -314,30 +314,6 @@
         </Setter>
     </Style>
 
-    <!-- Título de seção do menu lateral (clicável: recolhe e abre a seção) -->
-    <Style x:Key="SideHeaderButton" TargetType="Button">
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="10,4,10,4">
-                        <ContentPresenter HorizontalAlignment="Stretch" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#0FFFFFFF" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FFC400" />
-                            <Setter TargetName="Bd" Property="BorderThickness" Value="1" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <!-- Botões discretos do rodapé do menu lateral -->
     <Style x:Key="SideFooterButton" TargetType="Button">
         <Setter Property="Foreground" Value="#B4B4BC" />

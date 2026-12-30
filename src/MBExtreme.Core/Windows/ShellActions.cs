@@ -24,7 +24,7 @@ public static class ShellActions
         new ShellAction("wallpaper", "Trocar papel de parede MB", "wallpaper", Desktop),
         new ShellAction("reparar", "Reparar o Windows", "repair", Desktop),
         new ShellAction("restauracao", "Criar ponto de restauração", "restorepoints", Desktop),
-        new ShellAction("suporte", "Suporte remoto MB InfoArt", "support", Desktop),
+        new ShellAction("suporte", "Suporte remoto MB InfoArte", "support", Desktop),
         new ShellAction("mapa", "Ver o que ocupa espaço (Mapa do disco)", "diskmap", Folder),
         new ShellAction("duplicados", "Procurar arquivos duplicados", "duplicates", Folder),
         new ShellAction("desinstalar", "Desinstalar com limpeza (MB)", "uninstaller", Exe),

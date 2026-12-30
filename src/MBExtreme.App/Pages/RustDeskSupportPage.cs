@@ -78,7 +78,7 @@ public sealed partial class RustDeskSupportPage : ToolPageBase
         _ready.Children.Add(unattended);
         _main.Children.Add(_ready);
 
-        var foot = Muted($"Conexão pela rede pública do RustDesk ({RustDesk.SourceUrl}, código aberto, licença {RustDesk.License}). A imagem da tela não passa pelos servidores da MB InfoArt.", 11);
+        var foot = Muted($"Conexão pela rede pública do RustDesk ({RustDesk.SourceUrl}, código aberto, licença {RustDesk.License}). A imagem da tela não passa pelos servidores da MB InfoArte.", 11);
         foot.Margin = new Thickness(0, 6, 0, 0);
         _main.Children.Add(foot);
 
@@ -140,7 +140,7 @@ public sealed partial class RustDeskSupportPage : ToolPageBase
         p.Children.Add(Wrap(
             Btn("Copiar ID e senha", () => { if (_myId is not null && TryCopy(RustDesk.ShareText(_myId, _sessionPassword))) SetStatus("ID e senha copiados.", "OkBrush"); }, true),
             Btn("Enviar pelo WhatsApp", () => { if (_myId is not null) Open("https://wa.me/?text=" + Uri.EscapeDataString(RustDesk.ShareText(_myId, _sessionPassword))); }),
-            Btn("Falar com a MB InfoArt", () =>
+            Btn("Falar com a MB InfoArte", () =>
             {
                 string msg = $"Olá! Preciso de ajuda com o meu PC (MB Extreme {AppInfo.Version})." + (_myId is null ? "" : $"\n\nMeu ID de acesso: {RustDesk.FormatId(_myId)}");
                 if (AppServices.Channel.WhatsAppLink(msg) is { } link) Open(link);
@@ -182,7 +182,7 @@ public sealed partial class RustDeskSupportPage : ToolPageBase
         var row = new DockPanel();
         _quick.IsChecked = SupportPresence.Prefs.QuickSupport == true;
         _quick.Checked += (_, _) => { SupportPresence.SetEnabled(true); PaintHelp(); SetStatus("Suporte rápido ligado.", "OkBrush"); };
-        _quick.Unchecked += (_, _) => { SupportPresence.SetEnabled(false); PaintHelp(); SetStatus("Suporte rápido desligado: este PC saiu do painel da MB InfoArt.", "OkBrush"); };
+        _quick.Unchecked += (_, _) => { SupportPresence.SetEnabled(false); PaintHelp(); SetStatus("Suporte rápido desligado: este PC saiu do painel da MB InfoArte.", "OkBrush"); };
         DockPanel.SetDock(_quick, Dock.Left);
         row.Children.Add(_quick);
         _help.Style = (Style)FindResource("PrimaryButton");
@@ -192,12 +192,12 @@ public sealed partial class RustDeskSupportPage : ToolPageBase
             bool on = !SupportPresence.Prefs.HelpActive(DateTime.Now);
             await SupportPresence.RequestHelpAsync(on);
             PaintHelp();
-            SetStatus(on ? "Pedido enviado: o suporte da MB InfoArt vê o seu PC em destaque e pede acesso. Aceite na janela que aparecer." : "Pedido de ajuda cancelado.", "OkBrush");
+            SetStatus(on ? "Pedido enviado: o suporte da MB InfoArte vê o seu PC em destaque e pede acesso. Aceite na janela que aparecer." : "Pedido de ajuda cancelado.", "OkBrush");
         };
         DockPanel.SetDock(_help, Dock.Right);
         row.Children.Add(_help);
         var text = new StackPanel();
-        text.Children.Add(new TextBlock { Text = "Suporte rápido da MB InfoArt", FontSize = 14, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = "Suporte rápido da MB InfoArte", FontSize = 14, FontWeight = FontWeights.SemiBold });
         text.Children.Add(Muted("O suporte vê quando este PC está com o MB aberto e pede acesso sem você passar ID e senha. Você sempre aceita ou recusa na tela. Nunca enviamos a senha.", 11.5));
         row.Children.Add(text);
         PaintHelp();

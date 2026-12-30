@@ -36,9 +36,11 @@ public static class ProgramUpdates
     // categorias do catálogo de instalação do MB → tipo da roda
     private static readonly Dictionary<string, string> CatalogMap = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Bibliotecas"] = "utilitarios", ["Compactadores"] = "utilitarios", ["Comunicação"] = "comunicacao", ["Criação"] = "criacao",
-        ["Diagnóstico"] = "utilitarios", ["Documentos"] = "documentos", ["Jogos"] = "jogos", ["Navegadores"] = "navegadores",
-        ["Programação"] = "programacao", ["Utilitários"] = "utilitarios", ["Vídeo e música"] = "video",
+        ["Acesso remoto"] = "utilitarios", ["ArtCraft"] = "criacao", ["Bibliotecas do Windows"] = "utilitarios", ["Compactadores"] = "utilitarios",
+        ["Comunicação"] = "comunicacao", ["Criação"] = "criacao", ["Diagnóstico"] = "utilitarios", ["Documentos"] = "documentos",
+        ["Edição de vídeo"] = "video", ["Impressão 3D"] = "criacao", ["Java"] = "programacao", ["Jogos"] = "jogos", ["Navegadores"] = "navegadores",
+        ["Nuvem"] = "utilitarios", ["Programação"] = "programacao", ["Redes sociais"] = "comunicacao", ["Segurança"] = "utilitarios",
+        ["Streaming"] = "video", ["Utilitários"] = "utilitarios", ["Vídeo e música"] = "video",
     };
 
     // fora do catálogo, pelo nome: palavras inteiras (curtas, que dariam engano dentro de outras) e pedaços do nome

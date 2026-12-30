@@ -5,7 +5,7 @@ O GitHub só deixa o dono mudar estas opções pelo navegador. Copie e cole os t
 ## 1. Sobre o repositório (engrenagem ⚙ ao lado de "About", na página inicial)
 
 - **Description:**
-  `MB Extreme: otimizador completo para Windows 10 e 11. Jogos, FPS, rede, limpeza, reparo, benchmark e estúdio de gravação, com tudo reversível. Da MB InfoArt.`
+  `MB Extreme: otimizador completo para Windows 10 e 11. Jogos, FPS, rede, limpeza, reparo, benchmark e estúdio de gravação, com tudo reversível. Da MB InfoArte.`
 - **Website:** `https://mbinfoarte.github.io/MB-Extreme/`. Troque pelo domínio próprio quando ele existir.
 - **Topics:**
   `windows` `windows-11` `windows-10` `optimizer` `pc-optimization` `gaming` `fps-boost` `benchmark` `network` `cleaner` `wpf` `dotnet` `csharp` `portuguese` `mb-extreme`

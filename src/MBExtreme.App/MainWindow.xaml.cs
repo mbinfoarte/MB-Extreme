@@ -65,8 +65,7 @@ public partial class MainWindow : Window
                 if (scale is double s) { SetScale(s); e.Handled = true; return; }
                 if (e.Key == System.Windows.Input.Key.F && !(e.OriginalSource is System.Windows.Controls.TextBox))
                 {
-                    NavSearch.Focus();   // Ctrl + F: busca de ferramentas no menu
-                    NavSearch.SelectAll();
+                    OpenMenuSearch();   // Ctrl + F: busca de ferramentas no menu
                     e.Handled = true;
                     return;
                 }
@@ -80,6 +79,8 @@ public partial class MainWindow : Window
         _wasVisitor = AppServices.License.IsVisitor;
         AppServices.License.Changed += (_, _) => Dispatcher.BeginInvoke(new Action(() => { UpdateFooter(); ReopenIfAccountChanged(); _ = AppServices.ProLock.CheckAsync(); }));
         AppServices.License.Start();
+        // o plano pode ter vencido com o programa fechado e o PC sem internet: confere depois de dar tempo de atualizar a licença
+        _ = Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { _ = AppServices.ProLock.CheckAsync(); })));
         // backup das configurações na conta: uma vez por dia, em segundo plano (só quando algo mudou)
         _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(async () => await Controls.CloudBackupService.AutoAsync())));
         // disponível para suporte enquanto o programa estiver aberto (cada acesso exige o aceite do usuário)
@@ -162,11 +163,17 @@ public partial class MainWindow : Window
     private void Maximize_Click(object sender, RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        _userClose = true;
+        Close();
+    }
 
     private TrayIcon? _tray;
     private Widget.FloatingWidget? _widget;
     private bool _reallyExit;
+    /// <summary>Foi a pessoa que fechou (X, Alt+F4 ou a barra de tarefas), e não o Windows desligando ou o programa reiniciando: só aí pergunta.</summary>
+    private bool _userClose;
 
     /// <summary>Liga a bandeja e o widget (chamado uma vez, ao abrir).</summary>
     private void SetupTrayAndWidget()
@@ -183,13 +190,32 @@ public partial class MainWindow : Window
         }
         if (App.PendingAction is { } pending) { App.PendingAction = null; RunAction(pending.Action, pending.Path); }
         Closing += MainWindow_Closing;
+        System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle())?.AddHook((IntPtr _, int msg, IntPtr w, IntPtr _, ref bool _) =>
+        {
+            const int SysCommand = 0x0112, ScClose = 0xF060;
+            if (msg == SysCommand && ((int)w.ToInt64() & 0xFFF0) == ScClose) _userClose = true;
+            return IntPtr.Zero;
+        });
         Closed += (_, _) => { _tray?.Dispose(); _widget?.Close(); };
     }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         // X com "ir para a bandeja": esconde em vez de fechar (a não ser que seja "Sair" de verdade)
-        if (_reallyExit || !AppServices.Settings.MinimizeToTray) return;
+        if (_reallyExit) return;
+        var s = AppServices.Settings;
+        bool tray = s.MinimizeToTray, byUser = _userClose;
+        _userClose = false;
+        if (byUser && !s.CloseChoiceMade)
+        {
+            // primeira vez no X: pergunta (e lembra, se a pessoa deixar marcado)
+            var ask = new Pages.CloseDialog(this);
+            ask.ShowDialog();
+            if (ask.Choice is not { } choice) { e.Cancel = true; return; }   // fechou a pergunta: não faz nada
+            tray = choice == Pages.CloseChoice.Tray;
+            if (ask.Remember) { s.MinimizeToTray = tray; s.CloseChoiceMade = true; s.Save(); }
+        }
+        if (!tray) return;
         e.Cancel = true;
         Hide();
     }
@@ -266,7 +292,7 @@ public partial class MainWindow : Window
         _suppressNav = true;
         foreach (var radio in NavRadios())
             radio.IsChecked = (string?)radio.Tag == sideKey;
-        if (sideKey is not null) RevealInMenu(sideKey);
+        SyncMenu(sideKey, key);
         _suppressNav = false;
 
         // ferramenta de rede: abre a Central de Rede na seção dela
@@ -302,73 +328,136 @@ public partial class MainWindow : Window
         }
     }
 
-    private readonly Dictionary<string, (StackPanel Items, Action<bool> Set)> _sections = new();
+    private readonly Dictionary<MenuArea, (RadioButton Rail, StackPanel Items)> _areas = new();
+    private readonly Dictionary<string, RadioButton> _railPages = new();
+    private RadioButton? _railSearch;
+    private MenuArea? _area;
+    private bool _account, _finding;
 
+    /// <summary>
+    /// Menu em duas partes: o trilho (áreas, sempre no mesmo lugar) e a coluna com os módulos da área escolhida.
+    /// Clicar numa área volta no último módulo usado nela. A coluna some no Painel e no Ao vivo.
+    /// </summary>
     private void BuildMenu()
     {
-        // Menu em seções, como um painel de controle: cada item abre a tela direto. Cada seção recolhe pela setinha (fica guardado).
-        bool first = true;
-        foreach (var section in NavigationMap.Sidebar)
+        _railSearch = AddRail(RailPanel, "Buscar", "\uE721", "Buscar qualquer ferramenta (Ctrl + F)", () => { if (_finding) CloseMenuSearch(); else OpenMenuSearch(); });
+        foreach (var item in NavigationMap.Sidebar[0].Items)
         {
-            var items = new StackPanel();
-            if (section.Header.Length > 0)
-            {
-                string header = section.Header;
-                var chevron = new TextBlock
-                {
-                    Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 8.5, VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Brush)FindResource("MutedBrush"),
-                };
-                var label = new TextBlock { Text = header, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("MutedBrush") };
-                var row = new DockPanel { LastChildFill = true };
-                DockPanel.SetDock(chevron, Dock.Right);
-                row.Children.Add(chevron);
-                row.Children.Add(label);
-                var toggle = new Button
-                {
-                    Content = row, Style = (Style)FindResource("SideHeaderButton"), Margin = new Thickness(0, first ? 2 : 8, 0, 1),
-                    ToolTip = "Clique para recolher ou abrir " + header.ToLowerInvariant(),
-                };
-                bool open = false;   // começa fechado: só o grupo da tela aberta abre (veja RevealInMenu)
-                void Set(bool value)
-                {
-                    open = value;
-                    Motion.Toggle(items, open);
-                    Motion.RotateTo(chevron, open ? 0 : -90);
-                    System.Windows.Automation.AutomationProperties.SetName(toggle, $"{header}: {(open ? "aberta" : "recolhida")}");
-                    var list = AppServices.Settings.CollapsedSections;
-                    if (open) list.Remove(header); else if (!list.Contains(header)) list.Add(header);
-                }
-                toggle.Click += (_, _) => { Set(!open); AppServices.Settings.Save(); };
-                NavPanel.Children.Add(toggle);
-                // estado inicial sem animação
-                items.LayoutTransform = new ScaleTransform(1, open ? 1 : 0);
-                items.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-                Motion.RotateTo(chevron, open ? 0 : -90);
-                System.Windows.Automation.AutomationProperties.SetName(toggle, $"{header}: {(open ? "aberta" : "recolhida")}");
-                _sections[header] = (items, Set);
-            }
-            if (section.Header.Length == 0 && !first)   // seção sem título depois da primeira: só uma linha separando
-                NavPanel.Children.Add(new Border { Height = 1, Margin = new Thickness(10, 8, 10, 8), Background = (Brush)FindResource("BorderBrush") });
-            NavPanel.Children.Add(items);
-            foreach (var item in section.Items)
-                AddNavItem(items, item.Key, item.Title, item.Icon, item.Key == "home");
-            first = false;
+            string key = item.Key;
+            _railPages[key] = AddRail(RailPanel, item.Title, item.Icon, item.Title, () => OpenFromMenu(key));
         }
+        foreach (var area in NavigationMap.Areas)
+        {
+            var a = area;
+            var items = new StackPanel { Visibility = Visibility.Collapsed };
+            foreach (var item in area.Items) AddNavItem(items, item.Key, item.Title, item.Icon);
+            NavPanel.Children.Add(items);
+            _areas[area] = (AddRail(area == NavigationMap.Areas[^1] ? RailBottom : RailPanel, area.Short, area.Icon, area.Title, () => OpenArea(a)), items);
+        }
+        SyncMenu("home", "home");
+    }
+
+    private RadioButton AddRail(Panel host, string label, string glyph, string tip, Action open)
+    {
+        var content = new StackPanel();
+        var icon = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 19, HorizontalAlignment = HorizontalAlignment.Center };
+        content.Children.Add(icon);
+        content.Children.Add(new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) });
+        var button = new RadioButton { GroupName = "rail", Style = (Style)FindResource("RailItem"), Content = content, ToolTip = tip };
+        System.Windows.Automation.AutomationProperties.SetName(button, tip);
+        button.MouseEnter += (_, _) => Motion.Pop(icon);
+        // Click, e não Checked: clicar de novo na área acesa também precisa funcionar, e acender por código não pode abrir tela
+        button.Click += (_, _) => open();
+        host.Children.Add(button);
+        return button;
+    }
+
+    /// <summary>Abre um módulo a partir do menu: começa um caminho novo para o botão Voltar.</summary>
+    private void OpenFromMenu(string key)
+    {
+        _history.Clear();
+        Go(key);
+    }
+
+    private void OpenArea(MenuArea area)
+    {
+        // já está nesta área: só fecha a busca, sem sair da tela aberta
+        if (!_account && _area == area && _current is not null && NavigationMap.AreaOf(NavigationMap.SideKeyOf(_current)) == area) { CloseMenuSearch(); return; }
+        string key = area.Items.FirstOrDefault(i => i.Key != "admin")?.Key ?? area.Items[0].Key;
+        if (AppServices.Settings.MenuLast.TryGetValue(area.Title, out string? last)
+            && _areas[area].Items.Children.OfType<RadioButton>().Any(r => (string?)r.Tag == last && r.Visibility == Visibility.Visible)) key = last;
+        OpenFromMenu(key);
+    }
+
+    /// <summary>Acerta o trilho e a coluna com a tela aberta. Telas fora do menu (ex.: Todas as ferramentas) deixam o menu como estava.</summary>
+    private void SyncMenu(string? sideKey, string page)
+    {
+        _finding = false;
+        if (page == "license") _account = true;
+        else if (sideKey is not null)
+        {
+            _account = false;
+            _area = NavigationMap.AreaOf(sideKey);
+            if (_area is not null && (!AppServices.Settings.MenuLast.TryGetValue(_area.Title, out string? last) || last != sideKey))
+            {
+                AppServices.Settings.MenuLast[_area.Title] = sideKey;
+                AppServices.Settings.Save();
+            }
+        }
+        PaintMenu(sideKey);
+    }
+
+    private void PaintMenu(string? sideKey)
+    {
+        _railSearch!.IsChecked = _finding;
+        foreach (var (key, rail) in _railPages) rail.IsChecked = !_finding && !_account && _area is null && (sideKey is null ? rail.IsChecked == true : sideKey == key);
+        foreach (var (area, (rail, items)) in _areas)
+        {
+            bool on = !_account && _area == area;
+            rail.IsChecked = on && !_finding;
+            items.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+        AccountRing.BorderBrush = _account && !_finding ? (Brush)FindResource("AccentBrush") : Brushes.Transparent;
+        ColumnTitle.Text = _finding ? "Buscar" : _account ? "Minha conta" : _area?.Title ?? "";
+        SearchBox.Visibility = SearchResults.Visibility = _finding ? Visibility.Visible : Visibility.Collapsed;
+        NavPanel.Visibility = _finding ? Visibility.Collapsed : Visibility.Visible;
+        bool show = _finding || _account || _area is not null;
+        if (show && MenuColumn.Visibility != Visibility.Visible) { MenuColumn.Visibility = Visibility.Visible; Motion.Enter(MenuColumn, fromY: 0); }
+        else if (!show) MenuColumn.Visibility = Visibility.Collapsed;
     }
 
     // ---------------------------------------------------------------- busca no menu
 
-    private void NavSearch_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    private void OpenMenuSearch()
+    {
+        _finding = true;
+        NavSearch.Text = "";
+        FillSearch();
+        PaintMenu(_current is null ? "home" : NavigationMap.SideKeyOf(_current));
+        // o campo acabou de aparecer: o foco só entra depois que a tela se arruma
+        Dispatcher.BeginInvoke(new Action(() => { NavSearch.Focus(); NavSearch.SelectAll(); }), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private void CloseMenuSearch()
+    {
+        _finding = false;
+        PaintMenu(_current is null ? "home" : NavigationMap.SideKeyOf(_current));
+    }
+
+    private void NavSearch_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => FillSearch();
+
+    private void FillSearch()
     {
         string query = NavSearch.Text;
         NavSearchHint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var results = NavigationMap.Search(query);
         bool searching = query.Trim().Length >= 2;
-        NavPanel.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
-        SearchResults.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
         SearchResults.Children.Clear();
-        if (!searching) return;
+        if (!searching)
+        {
+            SearchResults.Children.Add(new TextBlock { Text = "Escreva o que procura, por exemplo: limpeza, DNS ou ventoinha.", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 4, 8, 4), Foreground = (Brush)FindResource("MutedBrush") });
+            return;
+        }
         if (results.Count == 0)
         {
             SearchResults.Children.Add(new TextBlock { Text = "Nada encontrado. Tente outra palavra (ex.: ventoinha, DNS, BIOS).", FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 4, 8, 4), Foreground = (Brush)FindResource("MutedBrush") });
@@ -393,7 +482,7 @@ public partial class MainWindow : Window
 
     private void NavSearch_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Escape) { NavSearch.Text = ""; e.Handled = true; }
+        if (e.Key == System.Windows.Input.Key.Escape) { if (NavSearch.Text.Length > 0) NavSearch.Text = ""; else CloseMenuSearch(); e.Handled = true; }
         else if (e.Key == System.Windows.Input.Key.Enter && SearchResults.Children.OfType<Button>().FirstOrDefault() is { Tag: string key })
         {
             OpenSearchResult(key);
@@ -403,44 +492,30 @@ public partial class MainWindow : Window
 
     private void OpenSearchResult(string key)
     {
-        NavSearch.Text = "";
         Go(key);
     }
 
-    /// <summary>Abre a seção do menu que tem o item (quando a tela é aberta por outro caminho com a seção recolhida).</summary>
-    private void RevealInMenu(string sideKey)
-    {
-        // só o grupo da tela aberta fica aberto, para o menu caber sem rolar; Painel e Ao vivo não mexem nos grupos
-        if (!NavigationMap.Sidebar.Any(sec => sec.Header.Length > 0 && sec.Items.Any(i => i.Key == sideKey))) return;
-        foreach (var section in NavigationMap.Sidebar)
-        {
-            if (section.Header.Length == 0 || !_sections.TryGetValue(section.Header, out var s)) continue;
-            bool mine = section.Items.Any(i => i.Key == sideKey);
-            bool visible = s.Items.Visibility == Visibility.Visible;
-            if (mine != visible) s.Set(mine);
-        }
-    }
-
-    private static readonly Brush IconIdle = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x96));
+    private static readonly Brush IconIdle = new SolidColorBrush(Color.FromRgb(0xA3, 0xA3, 0xAD));
     private static readonly Brush IconActive = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x00));
 
-    private void AddNavItem(Panel host, string key, string title, string glyph, bool selected)
+    private void AddNavItem(Panel host, string key, string title, string glyph)
     {
-        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        var content = new DockPanel();
         var icon = new TextBlock
         {
             FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
-            FontSize = 13,
+            FontSize = 19,   // do mesmo tamanho dos ícones do trilho
             Text = glyph,
-            Width = 20,
+            Width = 24,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = selected ? IconActive : IconIdle,
+            Foreground = IconIdle,
         };
         content.Children.Add(icon);
         content.Children.Add(new TextBlock
         {
             Text = title,
-            Margin = new Thickness(6, 0, 0, 0),
+            Margin = new Thickness(10, 0, 0, 0),
+            FontSize = 13,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
@@ -448,8 +523,8 @@ public partial class MainWindow : Window
         {
             Tag = key,
             GroupName = "nav",
-            IsChecked = selected,
             Style = (Style)FindResource("SideItem"),
+            Padding = new Thickness(10, 9, 8, 9),
             Content = content,
         };
         System.Windows.Automation.AutomationProperties.SetName(radio, title);
@@ -508,6 +583,7 @@ public partial class MainWindow : Window
         if (sender is RadioButton { Tag: string key })
         {
             _history.Clear(); // clicar no menu lateral começa um caminho novo
+            SyncMenu(key, key);
             ShowPage(key);
         }
     }
@@ -571,7 +647,8 @@ public partial class MainWindow : Window
         {
             ProfileLevel.Ok => "OkBrush", ProfileLevel.Warn => "WarnBrush", ProfileLevel.Bad => "BadBrush", _ => "MutedBrush",
         });
-        ActivateButton.Content = info.ActionText;
+        // no trilho estreito o texto quebra em duas linhas
+        ActivateButton.Content = new TextBlock { Text = info.ActionText, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
         // selo "Licença: Grátis" enquanto não houver assinatura Pro ativa
         FreeBadge.Visibility = MBExtreme.Core.Licensing.LicenseExpiry.IsPro(license.Status) ? Visibility.Collapsed : Visibility.Visible;
         // com a licença aplicada: durante o teste, a contagem; depois, "Grátis"
@@ -586,18 +663,20 @@ public partial class MainWindow : Window
         var photo = AccountPhoto.Current();
         if (photo is not null)
         {
-            AvatarBorder.Background = new ImageBrush(photo) { Stretch = Stretch.UniformToFill };
-            AvatarInitials.Visibility = Visibility.Collapsed;
+            AvatarBorder.Background = RailAvatar.Background = new ImageBrush(photo) { Stretch = Stretch.UniformToFill };
+            AvatarInitials.Visibility = RailInitials.Visibility = Visibility.Collapsed;
         }
         else
         {
-            AvatarBorder.Background = (Brush)FindResource("AccentBrush");
-            AvatarInitials.Text = info.Initials;
-            AvatarInitials.Visibility = Visibility.Visible;
+            AvatarBorder.Background = RailAvatar.Background = (Brush)FindResource("AccentBrush");
+            AvatarInitials.Text = RailInitials.Text = info.Initials;
+            AvatarInitials.Visibility = RailInitials.Visibility = Visibility.Visible;
         }
     }
 
     private void Profile_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => Go("license");
+
+    private void Account_Click(object sender, RoutedEventArgs e) => Go("license");
 
     private void Activate_Click(object sender, RoutedEventArgs e)
     {

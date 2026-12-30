@@ -28,7 +28,7 @@ internal static class ScreenTour
         var keys = new List<string>();
         void Add(string key)
         {
-            if (key is "admin" or "admin-site" or "admin-live" or "service" || keys.Contains(key)) return;   // telas do administrador ficam de fora
+            if (key is "admin" or "admin-site" or "admin-live" or "service" || keys.Contains(key)) return;   // telas do administrador e o atendimento (dados de clientes) ficam de fora
             if (NavigationMap.Hubs.TryGetValue(key, out var tabs)) { foreach (var t in tabs) Add(t.Key); return; }
             keys.Add(key);
         }

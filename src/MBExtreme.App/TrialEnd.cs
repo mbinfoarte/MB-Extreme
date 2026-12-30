@@ -42,7 +42,7 @@ internal static class TrialEnd
         choices.Children.Add(Choice(bf is null ? "⭐ Assinar um plano" : $"{(bf.Natal ? "🎅" : "🔥")} {bf.Label}: {bf.Offer}",
             (bf is null ? "" : $"Só até {bf.End.AddMinutes(-1).ToOffset(TimeSpan.FromHours(-3)):dd/MM}: " +
                 (bf.Natal ? $"{bf.Percent}% de desconto no 1º mês ou no 1º ano. " : $"{bf.Percent}% de desconto no 1º ano do plano anual. ")) +
-            "Essencial, Gamer, Creator ou Técnico, a partir de R$ 24,90/mês. Depois de pagar, clique em Atualizar em Conta e licença.", true, () =>
+            $"Essencial, Gamer, Creator ou Técnico, a partir de {MBExtreme.Core.Licensing.PlanPrices.MonthlyText(MBExtreme.Core.Licensing.FeaturePolicy.Essencial, DateTimeOffset.Now)}. Depois de pagar, clique em Atualizar em Conta e licença.", true, () =>
         {
             window.Close();
             try { Process.Start(new ProcessStartInfo(MBExtreme.Core.AppInfo.SiteUrl + "/precos?produto=mb-extreme") { UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception) { }

@@ -24,7 +24,7 @@ internal static class AppServices
         return pro ? Tweaks : Tweaks.Where(t => !MBExtreme.Core.Licensing.LicenseExpiry.ProTweakCategories.Contains(t.Category)).ToList();
     }
 
-    /// <summary>Redes, ofertas, parceiros e suporte da MB InfoArt (arquivo online com cópia local; atualizado ao abrir).</summary>
+    /// <summary>Redes, ofertas, parceiros e suporte da MB InfoArte (arquivo online com cópia local; atualizado ao abrir).</summary>
     public static MBExtreme.Core.Social.ChannelConfig Channel { get; set; } = MBExtreme.Core.Social.ChannelConfig.Load();
 
     public static readonly System.Net.Http.HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(20) };

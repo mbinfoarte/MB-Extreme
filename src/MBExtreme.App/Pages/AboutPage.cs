@@ -10,7 +10,7 @@ namespace MBExtreme.UI.Pages;
 /// <summary>Sobre: versão, licença, como o programa protege o PC, créditos e "O que há de novo".</summary>
 public sealed class AboutPage : ToolPageBase
 {
-    public AboutPage() : base("Sobre", $"{AppInfo.Name} · versão {AppInfo.Version} · compilação {AppUpdates.CurrentBuild()} · feito pela MB InfoArt.")
+    public AboutPage() : base("Sobre", $"{AppInfo.Name} · versão {AppInfo.Version} · compilação {AppUpdates.CurrentBuild()} · feito pela MB InfoArte.")
     {
         AddButton("O que há de novo", (_, _) => WhatsNew.Show(Window.GetWindow(this)), false);
         AddButton("Verificar se há atualização", (_, _) => MainWindow.Current?.CheckForUpdates());
@@ -35,7 +35,7 @@ public sealed class AboutPage : ToolPageBase
         updates.Children.Add(Muted("O MB Extreme procura versão nova ao abrir e a cada 6 horas. Antes de instalar, ele confere a impressão digital (SHA-256) do instalador; se não bater, o arquivo é apagado. Versões marcadas como obrigatórias precisam ser instaladas para continuar usando.", 11.5));
         Body.Children.Add(CardOf(updates));
 
-        var videos = new CheckBox { Content = "Avisar quando sair vídeo novo no canal da MB InfoArt", IsChecked = AppServices.Settings.NotifyNewVideos, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 6, 0, 0) };
+        var videos = new CheckBox { Content = "Avisar quando sair vídeo novo no canal da MB InfoArte", IsChecked = AppServices.Settings.NotifyNewVideos, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 6, 0, 0) };
         videos.Click += (_, _) => { AppServices.Settings.NotifyNewVideos = videos.IsChecked == true; AppServices.Settings.Save(); };
         Body.Children.Add(CardOf(videos));
 
@@ -78,7 +78,7 @@ internal static class WhatsNew
     public static readonly string[] Items =
     {
         "Atualização automática: o MB Extreme baixa a versão nova sozinho e instala quando você mandar ou ao fechar (Sobre → Atualizações).",
-        "Nossas redes: canal da MB InfoArt, redes sociais, ofertas e parceiros com cupom.",
+        "Nossas redes: canal da MB InfoArte, redes sociais, ofertas e parceiros com cupom.",
         "Vídeo novo no canal: aviso no canto da tela e faixa no Painel.",
         "Sugestões: mande ideias, problemas ou elogios direto do programa.",
         "Suporte novo e mais simples: WhatsApp, acesso do técnico (sempre com o seu aceite) e relatório do PC.",

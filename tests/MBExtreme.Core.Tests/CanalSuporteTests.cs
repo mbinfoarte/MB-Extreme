@@ -4,7 +4,7 @@ using Xunit;
 
 namespace MBExtreme.Core.Tests;
 
-/// <summary>Redes da MB InfoArt, vídeo novo do canal, sugestões e servidores LibreSpeed.</summary>
+/// <summary>Redes da MB InfoArte, vídeo novo do canal, sugestões e servidores LibreSpeed.</summary>
 public class CanalSuporteTests
 {
     [Fact]

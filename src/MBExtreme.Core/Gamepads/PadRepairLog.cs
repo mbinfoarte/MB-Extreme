@@ -98,7 +98,7 @@ public sealed class PadRepairLog
 
     // ---- relatório para o cliente (página HTML para imprimir ou mandar)
 
-    public static string ReportHtml(PadRepair r, string shopName = "MB InfoArt")
+    public static string ReportHtml(PadRepair r, string shopName = "MB InfoArte")
     {
         static string E(string? s) => WebUtility.HtmlEncode(s ?? "—");
         static string Pct(double v) => $"{v * 100:0.0}%";

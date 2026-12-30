@@ -9,7 +9,7 @@ using MBExtreme.Core.Remote;
 namespace MBExtreme.UI;
 
 /// <summary>
-/// Suporte rápido da MB InfoArt: com a autorização do cliente (perguntada uma vez, depois de entrar na conta), instala o módulo de
+/// Suporte rápido da MB InfoArte: com a autorização do cliente (perguntada uma vez, depois de entrar na conta), instala o módulo de
 /// acesso remoto em segundo plano e avisa o painel "Suporte ao vivo" a cada 2 minutos que este PC está online (ID de acesso, nome do
 /// PC e peças; nunca a senha). O técnico conecta pedindo aceite: o cliente sempre decide na tela.
 /// </summary>
@@ -124,8 +124,8 @@ internal static class SupportPresence
 
     private static bool Ask(Window owner)
     {
-        var dialog = new Pages.FormDialog(owner, "Suporte rápido da MB InfoArt",
-            "Quer que o suporte da MB InfoArt consiga te ajudar sem você precisar passar ID e senha?", "Permitir suporte rápido");
+        var dialog = new Pages.FormDialog(owner, "Suporte rápido da MB InfoArte",
+            "Quer que o suporte da MB InfoArte consiga te ajudar sem você precisar passar ID e senha?", "Permitir suporte rápido");
         dialog.Note("• O MB avisa ao nosso painel quando este PC está ligado com o programa aberto (nome do PC, peças, plano e o ID de acesso). Nunca a senha.");
         dialog.Note("• Quando precisarmos, pedimos acesso e você decide na tela: Aceitar ou Recusar. Sem o seu clique, ninguém entra.");
         dialog.Note("• Durante o acesso, uma faixa mostra que alguém está conectado, com o botão Encerrar.");

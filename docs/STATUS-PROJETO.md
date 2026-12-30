@@ -23,7 +23,7 @@ Endereços informados: Hub https://mbinfoarte.com.br/ · ArtiSys https://www.art
 Briefing pronto: `docs/BRIEFING-SITE-AI-STUDIO.md` (também em página de cópia). O visual será feito no Google AI Studio e depois ligado ao servidor.
 
 Pendências:
-1. Confirmar a grafia da marca (programa mostra "MB InfoArt"; usuário escreveu "Infoarte") e o domínio.
+1. Domínio da marca (a grafia já está definida: "MB InfoArte").
 2. Descrições de ArtSys, MB Lab e do quarto software (marcadas [PREENCHER] no briefing).
 3. Servidor com vários produtos: campo "produto" em planos, assinaturas, licenças, chaves e afiliados; produto separado no Stripe por software; `GET /v1/app/latest?product=`.
 4. E-mails transacionais: recuperação de senha e confirmação de e-mail (não existem).

@@ -245,7 +245,7 @@ public class NovoVisualHubTests
     [Fact]
     public void Catalogo_sem_repetidos_com_ids_validos_e_kits_cheios()
     {
-        Assert.Equal(AppCatalog.All.Count, AppCatalog.All.Select(a => a.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(AppCatalog.All.Count, AppCatalog.All.Select(a => a.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(AppCatalog.All, a => Assert.True(WingetService.IsValidId(a.Id), a.Id));
         Assert.All(AppCatalog.All, a => Assert.Contains(a.Category, AppCatalog.Categories));
         Assert.All(AppCatalog.Kits, k => Assert.True(AppCatalog.InKit(k.Key).Count >= 4, k.Key));
@@ -346,7 +346,7 @@ public class IconesProgramasTests
         Assert.True(AppIcons.Known.Count >= 40);
         foreach (var (id, (color, path)) in AppIcons.Known)
         {
-            Assert.Contains(AppCatalog.All, a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
+            Assert.True(AppCatalog.All.Any(a => a.Id == id) || AppCatalog.SiteOnly.Any(a => a.Title == id), id);
             Assert.Matches("^#[0-9A-Fa-f]{6}$", color);
             Assert.True(path[0] is 'M' or 'm', id);
             Assert.All(path.Split(' '), t => Assert.True(Token.IsMatch(t), $"{id}: \"{t}\""));

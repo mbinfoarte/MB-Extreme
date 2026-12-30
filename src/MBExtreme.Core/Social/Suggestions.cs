@@ -27,7 +27,7 @@ public sealed record Suggestion(string Kind, string Text, string Contact, string
     public string AsMessage() =>
         $"[{Kind}] MB Extreme {AppVersion} · {Windows}\n\n{Text.Trim()}" + (Name.Length > 0 ? $"\n\nNome: {Name}" : "") + (Contact.Length > 0 ? $"\nContato: {Contact}" : "") + (Report.Length > 0 ? "\n\n--- Relatório do PC ---\n" + Report : "");
 
-    /// <summary>Envia para o servidor da MB InfoArt. Falso sem servidor ou sem internet (aí o programa oferece WhatsApp ou e-mail).</summary>
+    /// <summary>Envia para o servidor da MB InfoArte. Falso sem servidor ou sem internet (aí o programa oferece WhatsApp ou e-mail).</summary>
     public async Task<bool> SendAsync(HttpClient http, string serverUrl, CancellationToken ct = default)
     {
         if (!Uri.TryCreate(serverUrl.TrimEnd('/') + "/v1/suggestions", UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return false;

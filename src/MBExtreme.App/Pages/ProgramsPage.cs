@@ -390,7 +390,17 @@ public sealed partial class ProgramsPage : ToolPageBase
             totals[ci] = items.Count;
             foreach (var app in items)
             {
-                var op = new WingetOperation(app.Id, app.Name, upgrade: true);
+                string name = app.Name;
+                var op = new WingetOperation(app.Id, name, upgrade: true, onProgress: p => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_updating) return;
+                    _wheel.Caption.Text = p.Phase switch
+                    {
+                        InstallPhase.Downloading => $"{name}: download {p.Percent:0}%",
+                        InstallPhase.Installing => $"{name}: instalação {p.Percent:0}%",
+                        _ => name,
+                    };
+                })));
                 where[op] = (ci, app);
                 operations.Add(op);
             }

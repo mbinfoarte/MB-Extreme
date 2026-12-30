@@ -51,7 +51,7 @@ public sealed class SuggestionsPage : UserControl
         });
         var titles = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(new TextBlock { Text = "Sugestões", FontSize = 28, FontWeight = FontWeights.SemiBold });
-        titles.Children.Add(new TextBlock { Text = "Sua mensagem vai direto para a equipe da MB InfoArt. Lemos todas.", Foreground = Res("MutedBrush") });
+        titles.Children.Add(new TextBlock { Text = "Sua mensagem vai direto para a equipe da MB InfoArte. Lemos todas.", Foreground = Res("MutedBrush") });
         head.Children.Add(titles);
         root.Children.Add(head);
         root.Children.Add(Label("Sobre o que é?"));
@@ -119,7 +119,7 @@ public sealed class SuggestionsPage : UserControl
         var how = new StackPanel();
         how.Children.Add(new TextBlock { Text = "Como funciona", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
         int n = 1;
-        foreach (var step in new[] { "Você escreve aqui no MB Extreme e clica em Enviar.", "A equipe da MB InfoArt recebe e analisa a sua mensagem.", "Lemos todas. Se você deixou contato, a resposta chega por lá." })
+        foreach (var step in new[] { "Você escreve aqui no MB Extreme e clica em Enviar.", "A equipe da MB InfoArte recebe e analisa a sua mensagem.", "Lemos todas. Se você deixou contato, a resposta chega por lá." })
         {
             var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -286,7 +286,7 @@ public sealed class SuggestionsPage : UserControl
             else
             {
                 try { Clipboard.SetText(message); } catch (System.Runtime.InteropServices.COMException) { }
-                Status("Ainda não dá para enviar direto daqui: o texto foi copiado. Mande para a MB InfoArt pelas redes (Nossas redes).", "WarnBrush");
+                Status("Ainda não dá para enviar direto daqui: o texto foi copiado. Mande para a MB InfoArte pelas redes (Nossas redes).", "WarnBrush");
             }
         }
         finally { _send.IsEnabled = true; }

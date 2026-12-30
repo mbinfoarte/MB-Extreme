@@ -22,7 +22,7 @@ public sealed record SupportListItem(string DeviceId, string Name, string Email,
 
 public sealed record SupportList(List<SupportListItem> Items, long Now);
 
-public sealed record FeedbackData(int Stars, List<string> Likes, List<string> Issues, string Comment, string Version, string Plan);
+public sealed record FeedbackData(int Stars, List<string> Likes, List<string> Issues, string Comment, string Version, string Plan, bool Publish = false);
 
 /// <summary>"Indique um amigo" e a avaliação do programa (servidor de licenças, autenticado pela licença deste PC).</summary>
 public sealed class InviteClient
@@ -183,9 +183,15 @@ public sealed class InviteClient
     }
 }
 
-/// <summary>Quando perguntar a avaliação: uma vez, a partir do 2º dia de uso com a conta, depois de um momento bom.</summary>
+/// <summary>Quando perguntar a avaliação: uma vez, depois da primeira melhoria que deu certo, também no teste grátis (precisa da conta).</summary>
 public static class RatingPrompt
 {
-    public static bool ShouldShow(DateTime nowUtc, DateTime? firstUseUtc, DateTime? snoozedUntilUtc, bool done, bool signedIn) =>
-        signedIn && !done && firstUseUtc is { } first && nowUtc - first >= TimeSpan.FromDays(1) && (snoozedUntilUtc is null || nowUtc >= snoozedUntilUtc);
+    public static bool ShouldShow(DateTime nowUtc, bool improved, DateTime? snoozedUntilUtc, bool done, bool signedIn) =>
+        signedIn && improved && !done && (snoozedUntilUtc is null || nowUtc >= snoozedUntilUtc);
+
+    /// <summary>Isto conta como melhoria? Ajuste, limpeza, reparo ou programa removido que deu certo; não o que foi desfeito.</summary>
+    public static bool IsImprovement(Operations.JournalEntry e) =>
+        !e.RolledBack && e.State is (Operations.OperationState.Succeeded or Operations.OperationState.RebootRequired)
+        && e.Kind is (Operations.OperationKind.Tweak or Operations.OperationKind.Cleanup or Operations.OperationKind.Repair
+            or Operations.OperationKind.Registry or Operations.OperationKind.AppRemoval);
 }

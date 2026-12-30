@@ -17,7 +17,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
     <Product>MB Extreme</Product>
-    <Company>MB InfoArt</Company>
+    <Company>MB InfoArte</Company>
     <Description>Instalador online do MB Extreme</Description>
     <GenerateAppConfigFile>false</GenerateAppConfigFile>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>

@@ -6,7 +6,7 @@ using MBExtreme.Core.Operations;
 namespace MBExtreme.UI;
 
 /// <summary>
-/// Atendimento técnico em andamento neste PC (conta de administrador). Anota sozinho o que foi feito (cada operação concluída da fila)
+/// Atendimento técnico em andamento neste PC (plano Técnico). Anota sozinho o que foi feito (cada operação concluída da fila)
 /// e avisa a janela para mostrar a faixa "MODO ATENDIMENTO TÉCNICO".
 /// </summary>
 internal static class ServiceMode

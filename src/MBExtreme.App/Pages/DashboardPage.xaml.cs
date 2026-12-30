@@ -222,7 +222,7 @@ public partial class DashboardPage : UserControl
         }
         if (_betaNotice is not null) list.Add(_betaNotice);
         if (_videoNotice is not null) list.Add(_videoNotice);
-        // avaliação: depois que a análise terminou (um momento bom), uma vez, a partir do 2º dia com a conta
+        // avaliação: depois que a análise terminou (um momento bom), uma vez, depois da primeira melhoria que deu certo
         bool rating = _analyzed && !_ratingClosed && RatingCard.ShouldShow();
 
         NoticeColumn.Children.Clear();
@@ -645,7 +645,7 @@ public partial class DashboardPage : UserControl
             var sensors = await AppServices.Sensors;
             string text = await Task.Run(sensors.Diagnose);
             Clipboard.SetText(text);
-            MessageBox.Show("O diagnóstico dos sensores foi copiado. Cole numa mensagem para o suporte da MB InfoArt.", "MB Extreme", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("O diagnóstico dos sensores foi copiado. Cole numa mensagem para o suporte da MB InfoArte.", "MB Extreme", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
         {

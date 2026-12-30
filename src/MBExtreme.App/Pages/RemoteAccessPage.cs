@@ -18,7 +18,7 @@ namespace MBExtreme.UI.Pages;
 /// <summary>
 /// Suporte, como o AnyDesk e o TeamViewer: à esquerda o ID deste computador (passe ao técnico e clique em Permitir acesso);
 /// à direita o campo para digitar o ID de outro computador e conectar, com tela, mouse, teclado e som. O outro lado sempre precisa aceitar.
-/// Embaixo, falar com o suporte da MB InfoArt e copiar o relatório do PC. Tudo numa tela só (antes: Suporte, Modo técnico e AnyDesk).
+/// Embaixo, falar com o suporte da MB InfoArte e copiar o relatório do PC. Tudo numa tela só (antes: Suporte, Modo técnico e AnyDesk).
 /// </summary>
 public sealed class RemoteAccessPage : ToolPageBase
 {

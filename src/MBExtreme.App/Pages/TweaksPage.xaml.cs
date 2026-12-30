@@ -68,7 +68,7 @@ public partial class TweaksPage : UserControl
         Item("Peça do PC", () => { _byArea = false; ApplyFilter(); }, !_byArea);
         menu.Items.Add(new Separator { Margin = new Thickness(6, 4, 6, 4), Background = (Brush)FindResource("BorderBrush") });
         Item("Restaurar originais", () => RestoreButton_Click(this, new RoutedEventArgs()));
-        Item("Fazer com um especialista", Specialist.Open).ToolTip = "Um técnico da MB InfoArt otimiza o seu PC pelo acesso remoto (incluso nos planos anuais)";
+        Item("Fazer com um especialista", Specialist.Open).ToolTip = "Um técnico da MB InfoArte otimiza o seu PC pelo acesso remoto (incluso nos planos anuais)";
         menu.IsOpen = true;
     }
 

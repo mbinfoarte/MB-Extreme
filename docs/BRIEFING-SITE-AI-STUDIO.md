@@ -6,7 +6,7 @@
 
 ## 0. Prompt principal (cole primeiro)
 
-Crie o site de lançamento do **MB Extreme**, um programa para Windows 10/11 (64 bits) da **MB InfoArt** que otimiza o PC para jogos: limpeza, desempenho, biblioteca de jogos com otimização por jogo, FPS antes e depois, análise de rede e rota, gravação e transmissão ao vivo, benchmark, drivers e acesso remoto para suporte. Público: gamers e streamers brasileiros. Idioma: **português do Brasil**. Tom: direto, confiável, sem promessas exageradas de FPS (o programa mede e mostra o antes e depois).
+Crie o site de lançamento do **MB Extreme**, um programa para Windows 10/11 (64 bits) da **MB InfoArte** que otimiza o PC para jogos: limpeza, desempenho, biblioteca de jogos com otimização por jogo, FPS antes e depois, análise de rede e rota, gravação e transmissão ao vivo, benchmark, drivers e acesso remoto para suporte. Público: gamers e streamers brasileiros. Idioma: **português do Brasil**. Tom: direto, confiável, sem promessas exageradas de FPS (o programa mede e mostra o antes e depois).
 
 Visual: **tema escuro, preto e amarelo**, igual ao aplicativo. Fundo `#050505`, cartões `#0E0E11` e `#141418`, linhas `#26262C`, texto `#F2F2F4`, texto secundário `#9A9AA3`, **amarelo da marca `#FFC400`** (botões principais e destaques, texto escuro sobre o amarelo), verde `#3DDC97` (ok), laranja `#FFA94D` (aviso), vermelho `#FF5A5F` (erro). Cantos arredondados (12 a 18 px), brilho amarelo suave nos destaques, tipografia Segoe UI/Inter, layout responsivo (mobile primeiro), acessível (contraste, foco visível, rótulos nos campos) e rápido (sem bibliotecas pesadas).
 
@@ -16,7 +16,7 @@ Páginas do MB Extreme (ficam sob `/extreme` dentro do Hub, ver seção 0.1): In
 
 ## 0.1 Hub MB InfoArte (portal com vários softwares)
 
-**Nome:** Hub MB InfoArte. Endereço principal: **https://mbinfoarte.com.br/**. É o portal da empresa; cada software tem a sua própria landing page. Sites que já existem: **ArtiSys** em https://www.artisys.com.br/ e **MB Print Lab** em https://mbprintlab.com.br/ (o Hub pode apontar para eles ou ter páginas próprias; a decidir). (Confirme a grafia: o programa hoje mostra "MB InfoArt", e o domínio usa "mbinfoarte".)
+**Nome:** Hub MB InfoArte. Endereço principal: **https://mbinfoarte.com.br/**. É o portal da empresa; cada software tem a sua própria landing page. Sites que já existem: **ArtiSys** em https://www.artisys.com.br/ e **MB Print Lab** em https://mbprintlab.com.br/ (o Hub pode apontar para eles ou ter páginas próprias; a decidir). (Confirme a grafia: o programa hoje mostra "MB InfoArte", e o domínio usa "mbinfoarte".)
 
 **Prompt do Hub (cole depois do prompt principal):** Crie o **Hub MB InfoArte**, o portal da empresa de software MB InfoArte. A página inicial apresenta a empresa em poucas linhas e mostra um **cartão por software**, cada um com ícone, nome, uma frase do que faz, para quem é e o botão "Conhecer". Os softwares são **MB Extreme** (otimizador de PC para jogos, já em beta), **ArtSys** [PREENCHER: o que faz e para quem], **MB Lab** [PREENCHER: o que faz e para quem] e um **quarto software em desenvolvimento**, mostrado como "Em breve", com um campo de e-mail para ser avisado do lançamento. Cada software tem a sua **própria landing page**, com identidade visual própria dentro da marca da empresa (mesma família de tipografia e componentes, cor de destaque própria de cada produto). O menu do Hub tem: Softwares (lista), Sobre a MB InfoArte, Suporte, Entrar. O rodapé do Hub tem Termos, Privacidade, Suporte e redes sociais. O site tem **uma conta única** (a "Conta MB InfoArte") em que a pessoa vê todos os seus softwares e assinaturas.
 
@@ -64,12 +64,12 @@ Domínio: você citou "mb.mbinfoart"; o texto não ficou claro. Sugestão: `extr
 
 ## 2. Marca e componentes
 
-- Nome: **MB Extreme**; "por MB InfoArt". Logo: arquivo `logo.png` do projeto (`src/MBExtreme.LicenseServer/wwwroot/logo.png`, o mesmo do programa; fundo escuro, ícone amarelo "MX").
+- Nome: **MB Extreme**; "por MB InfoArte". Logo: arquivo `logo.png` do projeto (`src/MBExtreme.LicenseServer/wwwroot/logo.png`, o mesmo do programa; fundo escuro, ícone amarelo "MX").
 - Botão principal: amarelo `#FFC400`, texto `#111`, negrito, raio 12 px. Botão secundário: fundo `#141418`, borda `#26262C`, borda amarela ao passar o mouse.
 - Cartões: fundo `#0E0E11`, borda `#26262C`, raio 16 px. "Pílula": borda `#4A3C00`, fundo `#1A1500`, texto amarelo.
 - Passos numerados: bolinha amarela com número escuro.
 - Ícones: os do programa usam **Segoe MDL2 Assets** (Windows). No site use um conjunto aberto equivalente (por exemplo Lucide ou Material Symbols), em amarelo ou branco.
-- Cabeçalho fixo: logo à esquerda; links Início, Recursos, Planos, Download, Afiliados; à direita **Entrar** (secundário) e **Baixar grátis** (principal). Rodapé: Termos, Privacidade, Suporte (e-mail), links sociais, "© MB InfoArt".
+- Cabeçalho fixo: logo à esquerda; links Início, Recursos, Planos, Download, Afiliados; à direita **Entrar** (secundário) e **Baixar grátis** (principal). Rodapé: Termos, Privacidade, Suporte (e-mail), links sociais, "© MB InfoArte".
 
 ---
 

@@ -187,7 +187,7 @@ public sealed class PostInstallPage : UserControl
         // leituras demoradas depois que a tela já apareceu
         _ = Task.Run(PostInstallWizard.ReadActivation).ContinueWith(t => Dispatcher.BeginInvoke(() => { _activation = t.Result; BuildActivation(); Refresh(); }));
         _ = Task.Run(PostInstallWizard.SearchUpdates).ContinueWith(t => Dispatcher.BeginInvoke(() => { _updates = t.Result; BuildWindowsUpdate(); Refresh(); }));
-        _ = Task.Run(() => WingetService.InstalledOf(AppCatalog.All.Select(a => a.Id))).ContinueWith(t => Dispatcher.BeginInvoke(() => MarkInstalledPrograms(t.Result)));
+        _ = Task.Run(() => WingetService.InstalledOf(AppCatalog.Common.Select(a => a.Id))).ContinueWith(t => Dispatcher.BeginInvoke(() => MarkInstalledPrograms(t.Result)));
     }
 
     private IEnumerable<CheckBox> AllBoxes() =>
@@ -333,7 +333,7 @@ public sealed class PostInstallPage : UserControl
         p.Children.Add(kits);
 
         if (_programs.Count == 0)
-            foreach (var prog in AppCatalog.All)
+            foreach (var prog in AppCatalog.Common)
                 _programs.Add((new CheckBox { IsChecked = chosen?.Contains("prog:" + prog.Id) ?? false }, prog));
 
         foreach (var category in AppCatalog.Categories.OrderBy(c => c, StringComparer.CurrentCulture))

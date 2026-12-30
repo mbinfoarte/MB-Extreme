@@ -68,7 +68,7 @@ Aba **Pix**: chave (CPF, CNPJ, e-mail, telefone com +55 ou chave aleatória, com
 
 1. um provedor de pagamentos (Mercado Pago, Efí, Asaas, Stripe com Pix e Stripe Connect...) que gere uma cobrança com identificador por doação e envie um aviso (webhook) quando for paga;
 2. um servidor nosso para receber o webhook e repassar à transmissão (a página de doação do streamer, o aviso na tela e a mensagem lida);
-3. contas e cadastro (KYC) do provedor para cada streamer, para o dinheiro cair na conta dele e não na da MB InfoArt.
+3. contas e cadastro (KYC) do provedor para cada streamer, para o dinheiro cair na conta dele e não na da MB InfoArte.
 
 Isto é um projeto à parte (e tem implicações fiscais e de taxas); o QR estático já entrega o recebimento direto, sem intermediário.
 

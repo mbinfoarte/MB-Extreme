@@ -2,7 +2,7 @@
 
 > **Rascunho técnico para revisão de um advogado antes de publicar.** Descreve o que o MB Extreme faz hoje. Atualize ao mudar o comportamento. Referência: LGPD (Lei 13.709/2018).
 
-**Controlador:** MB InfoArt (preencher razão social, CNPJ e e-mail do encarregado de dados).
+**Controlador:** MB InfoArte (preencher razão social, CNPJ e e-mail do encarregado de dados).
 
 ## O que fica só no seu computador
 Configurações, backups de ajustes, histórico de sessões de jogo e de gargalos, biblioteca de jogos, gravações, chave de transmissão (protegida pelo Windows) e a licença. Nada disso sai do PC.

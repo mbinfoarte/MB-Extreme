@@ -7,7 +7,7 @@ using MBExtreme.Core.Social;
 
 namespace MBExtreme.UI.Pages;
 
-/// <summary>Nossas redes: o canal da MB InfoArt, as redes sociais, grupos de ofertas e parceiros com cupom (tudo do arquivo online).</summary>
+/// <summary>Nossas redes: o canal da MB InfoArte, as redes sociais, grupos de ofertas e parceiros com cupom (tudo do arquivo online).</summary>
 public sealed class SocialPage : UserControl
 {
     private readonly StackPanel _root = new() { Margin = new Thickness(40, 28, 40, 32), MaxWidth = 980 };
@@ -161,7 +161,7 @@ public sealed class SocialPage : UserControl
                 foreach (var a in items) row.Children.Add(AffiliateCard(a));
                 _root.Children.Add(row);
             }
-            _root.Children.Add(new TextBlock { Text = "Comprando ou assinando pelos links do canal você apoia a MB InfoArt, sem pagar nada a mais.", FontSize = 11, Foreground = Res("MutedBrush"), Margin = new Thickness(2, 0, 0, 6), TextWrapping = TextWrapping.Wrap });
+            _root.Children.Add(new TextBlock { Text = "Comprando ou assinando pelos links do canal você apoia a MB InfoArte, sem pagar nada a mais.", FontSize = 11, Foreground = Res("MutedBrush"), Margin = new Thickness(2, 0, 0, 6), TextWrapping = TextWrapping.Wrap });
         }
 
         // parceiros com cupom

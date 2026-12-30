@@ -47,7 +47,7 @@ public sealed class ServiceVisitState
 }
 
 /// <summary>
-/// Atendimento técnico pela API do programa (só a conta de administrador; para as outras o servidor responde 403).
+/// Atendimento técnico pela API do programa (plano Técnico pago ou administrador; para as outras contas o servidor responde 403).
 /// O "selo" que o servidor devolve ao finalizar é uma licença do plano "service" presa a este PC: não libera nada, só impede o
 /// programa de desfazer as otimizações quando a conta do técnico sai.
 /// </summary>
@@ -67,7 +67,7 @@ public sealed class ServiceClient
         _deviceId = deviceId;
     }
 
-    /// <summary>Empresas e números do mês. Null quando a conta não é de administrador.</summary>
+    /// <summary>Empresas e números do mês. Null quando a conta não tem o plano Técnico.</summary>
     public async Task<ServiceCompanies?> CompaniesAsync(CancellationToken token = default) =>
         await PostAsync<ServiceCompanies>(new { action = "companies" }, allowForbidden: true, token);
 
@@ -136,7 +136,7 @@ public sealed class ServiceClient
         if (v.Notes.Trim().Length > 0) { lines.Add(""); lines.Add("Observações: " + v.Notes.Trim()); }
         lines.Add("");
         lines.Add($"Valor: {v.Price.ToString("C", new System.Globalization.CultureInfo("pt-BR"))}");
-        lines.Add("Atendimento feito com o MB Extreme · MB InfoArt");
+        lines.Add("Atendimento feito com o MB Extreme · MB InfoArte");
         return string.Join("\n", lines);
     }
 }

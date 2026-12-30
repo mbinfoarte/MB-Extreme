@@ -53,7 +53,7 @@ internal static class InviteApi
 
 /// <summary>
 /// Cartão "O que você está achando do MB Extreme?" do Painel: 5 estrelas; 4-5 leva ao Indique um amigo, 1-3 pergunta o que faltou
-/// e oferece o suporte. Aparece uma vez, a partir do 2º dia de uso com a conta.
+/// e oferece o suporte. Aparece uma vez, depois da primeira melhoria que deu certo (vale também no teste grátis).
 /// </summary>
 internal sealed class RatingCard : Border
 {
@@ -73,8 +73,13 @@ internal sealed class RatingCard : Border
     {
         var s = AppServices.Settings;
         bool signedIn = InviteApi.Ready;
-        if (signedIn && s.RatingFirstUseUtc is null) { s.RatingFirstUseUtc = DateTime.UtcNow; s.Save(); }
-        return RatingPrompt.ShouldShow(DateTime.UtcNow, s.RatingFirstUseUtc, s.RatingSnoozeUtc, s.RatingDone, signedIn);
+        // o diário só é lido enquanto ainda falta a primeira melhoria
+        if (signedIn && !s.RatingDone && !s.RatingImproved && MBExtreme.Core.Operations.OperationJournal.Shared.Load().Any(RatingPrompt.IsImprovement))
+        {
+            s.RatingImproved = true;
+            s.Save();
+        }
+        return RatingPrompt.ShouldShow(DateTime.UtcNow, s.RatingImproved, s.RatingSnoozeUtc, s.RatingDone, signedIn);
     }
 
     public RatingCard(Action close)
@@ -137,7 +142,7 @@ internal sealed class RatingCard : Border
         }
         _label.Text = Labels[n];
         _label.Foreground = new SolidColorBrush(n >= 4 ? InviteApi.Yellow : Color.FromRgb(0xFF, 0xA9, 0x4D));
-        if (_root.Children.Count > 3 && _root.Children[3] is TextBlock hint) hint.Visibility = Visibility.Collapsed;
+        if (_root.Children.Count > 2 && _root.Children[2] is TextBlock hint) hint.Visibility = Visibility.Collapsed;
         if (!sideChanged) return;
         _picked.Clear();
         _follow.Children.Clear();
@@ -155,6 +160,7 @@ internal sealed class RatingCard : Border
     {
         _follow.Children.Add(new TextBlock { Text = "Do que você mais gostou? (opcional)", FontSize = 12, Foreground = InviteApi.Res("MutedBrush"), Margin = new Thickness(0, 10, 0, 0) });
         _follow.Children.Add(Chips(Likes));
+        CommentAndPermission();
         var invite = new Border
         {
             CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 6, 0, 0),
@@ -182,13 +188,23 @@ internal sealed class RatingCard : Border
 
     private readonly TextBox _comment = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, MaxLength = 1500, FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0) };
 
+    private readonly CheckBox _publish = new() { Content = "Pode mostrar no site com o meu primeiro nome", FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0) };
+
+    /// <summary>Comentário e a permissão para o site, para nota boa ou ruim (a permissão começa desmarcada).</summary>
+    private void CommentAndPermission()
+    {
+        _follow.Children.Add(new TextBlock { Text = "Conte com suas palavras (opcional)", FontSize = 12, Foreground = InviteApi.Res("MutedBrush"), Margin = new Thickness(0, 4, 0, 0) });
+        System.Windows.Automation.AutomationProperties.SetName(_comment, "Comentário");
+        _follow.Children.Add(_comment);
+        _publish.Foreground = InviteApi.Res("TextBrush");
+        _follow.Children.Add(_publish);
+    }
+
     private void BuildBad()
     {
         _follow.Children.Add(new TextBlock { Text = "O que faltou ou deu errado? (ajuda a gente a melhorar)", FontSize = 12, Foreground = InviteApi.Res("MutedBrush"), Margin = new Thickness(0, 10, 0, 0) });
         _follow.Children.Add(Chips(Issues));
-        _follow.Children.Add(new TextBlock { Text = "Conte com suas palavras (opcional)", FontSize = 12, Foreground = InviteApi.Res("MutedBrush"), Margin = new Thickness(0, 4, 0, 0) });
-        System.Windows.Automation.AutomationProperties.SetName(_comment, "Comentário");
-        _follow.Children.Add(_comment);
+        CommentAndPermission();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
         var send = InviteApi.Button("Enviar", true);
         send.Click += async (_, _) => await SendAsync();
@@ -209,8 +225,8 @@ internal sealed class RatingCard : Border
         s.RatingDone = true;
         s.Save();
         var good = _rating >= 4;
-        var data = new FeedbackData(_rating, good ? _picked.ToList() : new(), good ? new() : _picked.ToList(), good ? "" : _comment.Text.Trim(),
-            MBExtreme.Core.AppInfo.Version, AppServices.License.Status.Plan ?? "");
+        var data = new FeedbackData(_rating, good ? _picked.ToList() : new(), good ? new() : _picked.ToList(), _comment.Text.Trim(),
+            MBExtreme.Core.AppInfo.Version, AppServices.License.Status.Plan ?? "", _publish.IsChecked == true);
         try
         {
             await InviteApi.Client.SendFeedbackAsync(InviteApi.License, InviteApi.Device, data);

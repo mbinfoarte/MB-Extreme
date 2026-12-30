@@ -131,7 +131,7 @@ public static class SiteLayout
             </div></header>
             {{body}}
             <footer class="bottom"><div class="wrap">
-              <span>© {{DateTime.UtcNow.Year}} MB InfoArt · {{E(o.Brand)}}</span>
+              <span>© {{DateTime.UtcNow.Year}} MB InfoArte · {{E(o.Brand)}}</span>
               <a href="/termos">Termos de uso</a><a href="/privacidade">Privacidade</a><a href="/afiliados">Afiliados</a>
               <a href="mailto:{{E(o.SupportEmail)}}">{{E(o.SupportEmail)}}</a>
               <span class="sp">Todo ajuste guarda o valor original e pode ser desfeito.</span>

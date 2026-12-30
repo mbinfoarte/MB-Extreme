@@ -399,10 +399,11 @@ public sealed class LicensePage : ToolPageBase
         int rank = FeaturePolicy.Rank(plan);
         if (rank == 0)
         {
-            yield return "Essencial (R$ 24,90/mês): otimização completa, BIOS e limpeza avançada";
-            yield return "Gamer (R$ 39,90/mês): jogos, Modo Jogo 2.0, DLSS/FSR e benchmark 3D";
-            yield return "Creator (R$ 69,90/mês): estúdio de live e gravação";
-            yield return "Técnico (R$ 99,90/mês): pós-formatação, backup, criar ISO e reinstalar sem pendrive";
+            var now = DateTimeOffset.Now;
+            yield return $"Essencial ({PlanPrices.MonthlyText(FeaturePolicy.Essencial, now)}): otimização completa, BIOS e limpeza avançada";
+            yield return $"Gamer ({PlanPrices.MonthlyText(FeaturePolicy.Gamer, now)}): jogos, Modo Jogo 2.0, DLSS/FSR e benchmark 3D";
+            yield return $"Creator ({PlanPrices.MonthlyText(FeaturePolicy.Creator, now)}): estúdio de live e gravação";
+            yield return $"Técnico ({PlanPrices.MonthlyText(FeaturePolicy.Tecnico, now)}): atendimento em clientes, pós-formatação, backup, criar ISO e reinstalar sem pendrive";
             yield break;
         }
         yield return "Otimização completa, BIOS, limpeza avançada e rede";
@@ -744,7 +745,10 @@ public sealed class UpgradePage : ToolPageBase
     }
 
     private static string Subtitle(string key) => AppServices.License.IsVisitor
-        ? $"Este recurso faz parte do plano {FeaturePolicy.Title(FeaturePolicy.RequiredPlan(key) ?? FeaturePolicy.Gamer)}. Teste grátis por 3 dias criando a sua conta."
+        ? $"Este recurso faz parte do plano {FeaturePolicy.Title(FeaturePolicy.RequiredPlan(key) ?? FeaturePolicy.Gamer)}. " +
+          (FeaturePolicy.Rank(FeaturePolicy.RequiredPlan(key)) > FeaturePolicy.Rank(FeaturePolicy.Gamer)
+              ? "O teste grátis é do plano Gamer e não libera este recurso."
+              : "Teste grátis por 3 dias criando a sua conta.")
         : key == "iso-create"
             ? "O Criador de ISO faz parte do plano Técnico, ou compre só o Kit MB para ISO por R$ 29,90 (pagamento único). Depois de comprar, clique em Atualizar em Conta e licença."
             : $"Este recurso faz parte do plano {FeaturePolicy.Title(FeaturePolicy.RequiredPlan(key) ?? FeaturePolicy.Gamer)}.";

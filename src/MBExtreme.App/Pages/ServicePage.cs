@@ -7,8 +7,8 @@ using MBExtreme.Core.Licensing;
 namespace MBExtreme.UI.Pages;
 
 /// <summary>
-/// Atendimento técnico (só a conta de administrador): iniciar e finalizar o atendimento deste PC, o cadastro das empresas e o
-/// histórico das visitas com a cobrança. Os dados ficam no servidor e aparecem também no painel do site.
+/// Atendimento técnico (plano Técnico; cada técnico só vê as próprias empresas e visitas): iniciar e finalizar o atendimento deste PC, o cadastro das empresas e o
+/// histórico das visitas com a cobrança. Os dados ficam no servidor.
 /// </summary>
 public sealed class ServicePage : ToolPageBase
 {
@@ -24,7 +24,7 @@ public sealed class ServicePage : ToolPageBase
     private string? _selected;
     private string _payment = "a_receber";
 
-    public ServicePage() : base("Atendimento técnico", "Manutenção nas empresas sem assinatura: entre com a sua conta de administrador, otimize, finalize e as otimizações ficam no PC. Empresas, visitas e cobrança num lugar só (também no painel do site).")
+    public ServicePage() : base("Atendimento técnico", "Para quem conserta PCs. Comece o atendimento, melhore o PC do cliente e finalize: a sua conta sai e as melhorias ficam. Clientes, visitas e cobrança ficam guardados aqui.")
     {
         Body.Children.Add(_top);
         Body.Children.Add(_kpis);
@@ -58,11 +58,11 @@ public sealed class ServicePage : ToolPageBase
 
     private async Task LoadAsync()
     {
-        if (ServiceMode.Client is not { } client) { ShowLocked("Entre com a sua conta de administrador para usar o atendimento técnico."); return; }
+        if (ServiceMode.Client is not { } client) { ShowLocked("Entre com a sua conta para usar o atendimento técnico."); return; }
         try
         {
             _data = await client.CompaniesAsync();
-            if (_data is null) { ShowLocked("Só a conta de administrador faz atendimento técnico."); return; }
+            if (_data is null) { ShowLocked("O atendimento técnico faz parte do plano Técnico. No teste grátis ele ainda não está liberado."); return; }
             var t = _data.Totals;
             _kpis.Text = $"Atendimentos no mês: {t.MonthCount}   ·   Recebido no mês: {Money(t.MonthPaid)}   ·   A receber: {Money(t.Due)}   ·   Sem visita há mais de 30 dias: {t.Stale}";
             RenderTop();
@@ -166,7 +166,7 @@ public sealed class ServicePage : ToolPageBase
         p.Children.Add(finish);
 
         var seal = new CheckBox { Content = "Manter as otimizações neste PC (selo de atendimento)", IsChecked = true, Margin = new Thickness(0, 4, 0, 2) };
-        var signOut = new CheckBox { Content = "Sair da minha conta de administrador", IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+        var signOut = new CheckBox { Content = "Sair da minha conta neste PC", IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
         var whats = new CheckBox { Content = "Abrir o WhatsApp da empresa com o relatório", IsChecked = true, Margin = new Thickness(0, 2, 0, 8) };
         p.Children.Add(seal);
         p.Children.Add(signOut);

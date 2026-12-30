@@ -17,13 +17,13 @@ public sealed record Partner(string Name, string Description, string Coupon, str
 public sealed record AffiliateLink(string Name, string Category, string Description, string Url, string Coupon = "", string Color = "#FFC400");
 
 /// <summary>
-/// Redes, ofertas, parceiros e suporte da MB InfoArt. Vem de um arquivo online (config/canal.json no GitHub) para trocar links, cupons e
+/// Redes, ofertas, parceiros e suporte da MB InfoArte. Vem de um arquivo online (config/canal.json no GitHub) para trocar links, cupons e
 /// parceiros sem lançar versão nova; sem internet, usa a última cópia baixada; sem nada, os padrões abaixo (tudo com o nome "mbinfoarte").
 /// </summary>
 public sealed record ChannelConfig
 {
     public string Handle { get; init; } = "mbinfoarte";
-    public string Name { get; init; } = "MB InfoArt";
+    public string Name { get; init; } = "MB InfoArte";
     public string Tagline { get; init; } = "Tecnologia sem complicação";
     public string YouTubeChannelId { get; init; } = "";
     public string SupportWhatsApp { get; init; } = "";
@@ -39,7 +39,7 @@ public sealed record ChannelConfig
     {
         ("lojas", "Lojas parceiras", "Peças, periféricos e eletrônicos com os links do canal."),
         ("games", "Para jogar melhor", "Serviços que reduzem o ping e melhoram a conexão nos jogos."),
-        ("ia", "Ferramentas de inteligência artificial", "As IAs que a MB InfoArt usa e recomenda."),
+        ("ia", "Ferramentas de inteligência artificial", "As IAs que a MB InfoArte usa e recomenda."),
         ("", "Outros parceiros", ""),
     };
 

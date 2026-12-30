@@ -98,9 +98,11 @@ public class AbasDosModulosTests
     public void Administrador_tem_as_abas_em_ordem_alfabetica_e_fica_fora_do_suporte()
     {
         var tabs = MBExtreme.UI.NavigationMap.Hubs["admin"];
-        Assert.Equal(new[] { "service", "admin-site", "admin-live" }, tabs.Select(t => t.Key));
+        Assert.Equal(new[] { "admin-site", "admin-live" }, tabs.Select(t => t.Key));
         Assert.Equal(tabs.Select(t => t.Title).OrderBy(t => t, StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true)), tabs.Select(t => t.Title));
-        Assert.Equal("admin", MBExtreme.UI.NavigationMap.HubOf("service"));
+        // o atendimento é do plano Técnico, junto das outras ferramentas de quem conserta PC
+        Assert.Equal("hub-format", MBExtreme.UI.NavigationMap.HubOf("service"));
+        Assert.Equal(MBExtreme.Core.Licensing.FeaturePolicy.Tecnico, MBExtreme.Core.Licensing.FeaturePolicy.RequiredPlan("service"));
         Assert.Contains(MBExtreme.UI.NavigationMap.Sidebar.SelectMany(s => s.Items), i => i.Key == "admin");
     }
 }

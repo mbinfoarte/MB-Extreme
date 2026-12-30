@@ -125,19 +125,73 @@ public static class WingetService
     /// <summary>Resultado do winget com a mensagem em português (pelo código de saída) e se pede reinício.</summary>
     public sealed record WingetResult(bool Ok, int ExitCode, string Message, bool RebootRequired);
 
-    private static WingetResult RunDetailed(string verb, string id)
+    /// <summary>
+    /// Argumentos do winget para instalar ou atualizar. Na instalação a origem vai escrita (winget ou Microsoft Store):
+    /// ele não precisa procurar nas duas, o que economiza alguns segundos por programa.
+    /// </summary>
+    public static IReadOnlyList<string> Arguments(string verb, string id, string arch = "", bool store = false)
     {
         if (!IsValidId(id)) throw new ArgumentException("Identificador de programa inválido.", nameof(id));
-        var result = Shell.RunUtf8("winget.exe", verb, "--id", id, "-e", "--silent",
-            "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity");
+        if (arch is not ("" or "x86" or "x64")) throw new ArgumentException("Versão inválida.", nameof(arch));
+        var args = new List<string> { verb, "--id", id, "-e", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity" };
+        if (verb == "install") { args.Add("--source"); args.Add(store ? "msstore" : "winget"); }
+        if (arch.Length > 0) { args.Add("--architecture"); args.Add(arch); }
+        return args;
+    }
+
+    /// <summary>
+    /// Roda o winget. Com <paramref name="progress"/>, usa um console oculto para acompanhar o download e a instalação;
+    /// se o Windows for antigo ou o console não abrir, roda do jeito simples (sem porcentagem).
+    /// </summary>
+    private static WingetResult RunDetailed(string verb, string id, string arch = "", bool store = false, Action<InstallProgress>? progress = null)
+    {
+        var args = Arguments(verb, id, arch, store);
+        (int ExitCode, string Output)? tracked = null;
+        if (progress is not null && PseudoConsole.IsSupported)
+        {
+            try { tracked = RunTracked(args, id, progress); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or EntryPointNotFoundException) { }
+        }
+        if (tracked is null)
+        {
+            progress?.Invoke(new InstallProgress(InstallPhase.Preparing, Detail: "Baixando e instalando (sem porcentagem neste Windows)..."));
+            var plain = Shell.RunUtf8("winget.exe", args.ToArray());
+            tracked = (plain.ExitCode, plain.Output);
+        }
+        var result = (tracked.Value.ExitCode, tracked.Value.Output);
         var (ok, message, reboot) = WingetErrors.Explain(result.ExitCode, verb == "upgrade");
         string tail = string.Join(" ", result.Output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).TakeLast(1));
         return new WingetResult(ok, result.ExitCode, ok || tail.Length == 0 ? message : $"{message} ({tail})", reboot);
     }
 
-    public static WingetResult UpgradeDetailed(string id) => RunDetailed("upgrade", id);
+    [SupportedOSPlatform("windows10.0.17763")]
+    private static (int, string) RunTracked(IReadOnlyList<string> args, string id, Action<InstallProgress> progress)
+    {
+        const short columns = 200, rows = 60;   // largo, para nenhuma linha quebrar no meio
+        var screen = new VtScreen(columns, rows);
+        var reader = new WingetProgressReader(id);
+        InstallProgress? last = null;
+        object gate = new();
+        void Report(string text)
+        {
+            InstallProgress now;
+            lock (gate)
+            {
+                screen.Write(text);
+                now = reader.Read(screen.Lines, DateTimeOffset.Now);
+                if (last is not null && last.Phase == now.Phase && Math.Abs((last.Percent ?? -1) - (now.Percent ?? -1)) < 0.5) return;   // só quando muda de verdade
+                last = now;
+            }
+            progress(now);
+        }
+        int code = PseudoConsole.Run("winget.exe", args, columns, rows, Report);
+        lock (gate) return (code, screen.AllText);
+    }
 
-    public static WingetResult InstallDetailed(string id) => RunDetailed("install", id);
+    public static WingetResult UpgradeDetailed(string id, Action<InstallProgress>? progress = null) => RunDetailed("upgrade", id, progress: progress);
+
+    public static WingetResult InstallDetailed(string id, string arch = "", bool store = false, Action<InstallProgress>? progress = null) =>
+        RunDetailed("install", id, arch, store, progress);
 
     public static (bool Ok, string Message) Upgrade(string id) => Run("upgrade", id);
 

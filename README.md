@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Otimizador completo para Windows, com segurança e tudo reversível.</b><br>
-  Jogos, rede, limpeza, reparo, benchmark e estúdio de gravação num só programa. Da MB InfoArt.
+  Jogos, rede, limpeza, reparo, benchmark e estúdio de gravação num só programa. Da MB InfoArte.
 </p>
 
 <p align="center">

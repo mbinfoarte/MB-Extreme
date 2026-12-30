@@ -60,6 +60,7 @@ public sealed class AccessibilityPage : ToolPageBase
         tray.Click += (_, _) =>
         {
             AppServices.Settings.MinimizeToTray = tray.IsChecked == true;
+            AppServices.Settings.CloseChoiceMade = true;
             AppServices.Settings.Save();
             SetStatus(tray.IsChecked == true ? "O X vai esconder na bandeja. Use \"Sair\" no menu da bandeja para fechar de vez." : "O X fecha o programa.", "OkBrush");
         };

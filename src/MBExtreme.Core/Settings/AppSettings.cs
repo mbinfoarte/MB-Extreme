@@ -43,7 +43,8 @@ public sealed class AppSettings
     /// <summary>Medições do Analisador (chave: "PID|Usb" ou "PID|Bluetooth"), para comparar cabo e Bluetooth em dias diferentes.</summary>
     public Dictionary<string, PadMeasureRecord> PadMeasurements { get; set; } = new();
     /// <summary>Avaliação do programa: primeiro uso com a conta, "agora não" até quando, e se já respondeu.</summary>
-    public DateTime? RatingFirstUseUtc { get; set; }
+    /// <summary>Já houve uma melhoria que deu certo (limpeza, ajuste, reparo...): pode pedir a avaliação.</summary>
+    public bool RatingImproved { get; set; }
     public DateTime? RatingSnoozeUtc { get; set; }
     public bool RatingDone { get; set; }
     /// <summary>Fechou a janela de login sem entrar: não abre sozinha de novo até esta hora.</summary>
@@ -303,6 +304,9 @@ public sealed class AppSettings
     /// <summary>Ao clicar no X, esconder na bandeja (ao lado do relógio) em vez de fechar o programa.</summary>
     public bool MinimizeToTray { get; set; } = true;
 
+    /// <summary>A pessoa já escolheu o que o X faz (na pergunta do primeiro X ou em Acessibilidade).</summary>
+    public bool CloseChoiceMade { get; set; }
+
     /// <summary>Mostrar o widget flutuante (barrinha com RAM, CPU, disco e rede) na área de trabalho.</summary>
     public bool WidgetEnabled { get; set; }
 
@@ -363,8 +367,8 @@ public sealed class AppSettings
     /// <summary>Já mostrou a tela "Seu teste acabou" (uma vez).</summary>
     public bool TrialEndShown { get; set; }
 
-    /// <summary>Seções do menu lateral que o usuário recolheu.</summary>
-    public List<string> CollapsedSections { get; set; } = new();
+    /// <summary>Último módulo usado em cada área do menu lateral (nome da área → chave do módulo): clicar na área volta nele.</summary>
+    public Dictionary<string, string> MenuLast { get; set; } = new();
 
     /// <summary>Arrumação da tela do estúdio: 0 automática (prévia em cima quando a janela é estreita, como num monitor em pé), 1 lado a lado, 2 prévia em cima.</summary>
     public int StudioLayoutMode { get; set; }

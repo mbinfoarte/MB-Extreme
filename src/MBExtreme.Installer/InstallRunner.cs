@@ -16,7 +16,7 @@ internal static class InstallRunner
         using var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")
             ?? throw new InvalidOperationException("Este instalador não contém o aplicativo. Baixe o instalador completo de novo.");
 
-        progress.Report((2, "Preparando a instalação"));
+        progress.Report((2, "Preparando"));
         string root = Path.GetFullPath(options.Directory).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
         StopRunningApp(root);
         Directory.CreateDirectory(root);
@@ -40,29 +40,29 @@ internal static class InstallRunner
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             entry.ExtractToFile(target, overwrite: true);
             done += entry.Length;
-            progress.Report((5 + 80.0 * done / total, $"Copiando {entry.Name}"));
+            progress.Report((5 + 80.0 * done / total, "Copiando os arquivos"));
         }
 
         string exe = Path.Combine(root, InstallInfo.ExecutableName);
         if (!File.Exists(exe))
             throw new InvalidOperationException("A instalação não gerou o programa principal.");
 
-        progress.Report((88, "Registrando no Windows"));
+        progress.Report((88, "Avisando o Windows"));
         int sizeKb = (int)Math.Min(int.MaxValue, new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) / 1024);
         InstallInfo.RegisterUninstall(root.TrimEnd('\\'), sizeKb);
 
-        progress.Report((94, "Criando atalhos"));
+        progress.Report((94, "Criando os atalhos"));
         if (options.StartMenuShortcut) InstallInfo.CreateShortcut(InstallInfo.StartMenuShortcut, exe, root);
         if (options.DesktopShortcut) InstallInfo.CreateShortcut(InstallInfo.DesktopShortcut, exe, root);
 
-        progress.Report((97, "Aplicando as suas escolhas"));
+        progress.Report((97, "Guardando as suas escolhas"));
         // barra flutuante e Painel MB na bandeja: o programa aplica na primeira abertura
         try { File.WriteAllText(Path.Combine(root, FirstRunOptions.FileName), new FirstRunOptions(options.Widget, options.TrayAtStartup).ToJson()); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         if (options.TrayAtStartup) StartupTask.Enable(exe);
         else StartupTask.Disable();
 
-        progress.Report((100, "Instalação concluída"));
+        progress.Report((100, "Pronto"));
     }
 
     /// <summary>Fecha uma versão anterior em execução para poder substituir os arquivos.</summary>

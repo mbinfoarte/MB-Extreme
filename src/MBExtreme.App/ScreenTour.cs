@@ -118,8 +118,27 @@ internal static class ScreenTour
         catch (Exception ex) { Log($"promoções: erro ({ex.GetType().Name}: {ex.Message})"); }
         try { await WidgetShotsAsync(folder, Log); }
         catch (Exception ex) { Log($"widget: erro ({ex.GetType().Name}: {ex.Message})"); }
+        try { await MenuShotsAsync(folder); }
+        catch (Exception ex) { Log($"menu: erro ({ex.GetType().Name}: {ex.Message})"); }
         Log("Terminou");
         window.Close();
+    }
+
+    /// <summary>O programa inteiro com o menu aberto em cada área, no tamanho normal da janela.</summary>
+    private static async Task MenuShotsAsync(string folder)
+    {
+        AppServices.Settings.WidgetEnabled = false;
+        AppServices.Settings.RemoteAutoListen = false;
+        var main = new MainWindow();
+        main.Show();
+        await Task.Delay(4000);
+        foreach (var area in NavigationMap.Areas)
+        {
+            main.Go(area.Items.First(i => i.Key != "admin").Key);
+            await Task.Delay(2500);
+            Save(main, Path.Combine(folder, $"700-menu-{Safe(area.Short)}.png"));
+        }
+        main.Hide();
     }
 
     /// <summary>A faixa e o cartão do menu na promoção de verão.</summary>

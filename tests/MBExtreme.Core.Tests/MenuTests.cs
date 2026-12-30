@@ -100,9 +100,41 @@ public class AbasDosModulosTests
         var tabs = MBExtreme.UI.NavigationMap.Hubs["admin"];
         Assert.Equal(new[] { "admin-site", "admin-live" }, tabs.Select(t => t.Key));
         Assert.Equal(tabs.Select(t => t.Title).OrderBy(t => t, StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true)), tabs.Select(t => t.Title));
-        // o atendimento é do plano Técnico, junto das outras ferramentas de quem conserta PC
-        Assert.Equal("hub-format", MBExtreme.UI.NavigationMap.HubOf("service"));
+        // o atendimento é do plano Técnico e fica direto no menu
+        Assert.Equal("service", MBExtreme.UI.NavigationMap.SideKeyOf("service"));
         Assert.Equal(MBExtreme.Core.Licensing.FeaturePolicy.Tecnico, MBExtreme.Core.Licensing.FeaturePolicy.RequiredPlan("service"));
         Assert.Contains(MBExtreme.UI.NavigationMap.Sidebar.SelectMany(s => s.Items), i => i.Key == "admin");
+    }
+}
+
+public class MenuSemAbasEscondidasTests
+{
+    private static MenuArea Area(string name) => NavigationMap.Areas.Single(a => a.Short == name);
+
+    [Fact]
+    public void Manutencao_mostra_a_formatacao_e_o_atendimento_direto_no_menu()
+    {
+        var items = Area("Manutenção").Items;
+        Assert.Equal(new[] { "Cuidar do PC", "Formatação", "Programas", "Técnico" }, items.Select(i => i.Group).Distinct());
+        Assert.Equal(new[] { "Backup para formatar", "Criar ISO", "Pós-Formatação", "Reinstalar sem pendrive" }, items.Where(i => i.Group == "Formatação").Select(i => i.Title));
+        Assert.Equal("service", items[^1].Key);
+        // cada grupo aparece uma vez só, com os itens em ordem alfabética
+        var order = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
+        Assert.Equal(items.GroupBy(i => i.Group).SelectMany(g => g.OrderBy(i => i.Title, order)).Select(i => i.Key), items.Select(i => i.Key));
+    }
+
+    [Fact]
+    public void Meu_pc_fica_na_ordem_do_dono_e_sem_personalizacao()
+    {
+        Assert.Equal("Meu PC", Area("Meu PC").Title);
+        Assert.Equal(new[] { "sysinfo", "hardware", "monitor-hz", "win11", "hub-perif", "wallpaper", "rgb", "fans" }, Area("Meu PC").Items.Select(i => i.Key));
+    }
+
+    [Fact]
+    public void Item_do_menu_nao_esta_tambem_dentro_de_uma_tela_de_abas()
+    {
+        // senão o clique abriria a tela de abas antiga em vez da ferramenta
+        Assert.All(NavigationMap.Sidebar.SelectMany(s => s.Items), i => Assert.Null(NavigationMap.HubOf(i.Key)));
+        Assert.Contains(NavigationMap.Search("atendimento"), r => r.Tile.Key == "service");
     }
 }

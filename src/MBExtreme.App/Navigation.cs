@@ -8,7 +8,8 @@ internal sealed record Tile(string Key, string Title, string Description, string
 internal sealed record Module(string Key, string Title, string Subtitle, string Icon, IReadOnlyList<Tile> Tiles);
 
 /// <summary>Um item do menu lateral.</summary>
-internal sealed record SideItem(string Key, string Title, string Icon);
+/// <paramref name="Group"/>: título pequeno que aparece acima do primeiro item do grupo (vazio = sem título).
+internal sealed record SideItem(string Key, string Title, string Icon, string Group = "");
 
 /// <summary>Uma seção do menu lateral (título em maiúsculas; vazio = sem título).</summary>
 internal sealed record SideSection(string Header, IReadOnlyList<SideItem> Items);
@@ -83,7 +84,8 @@ internal static class NavigationMap
         new("win", "Windows", "Sistema, discos, dispositivos, ferramentas, drivers e programas.", "\uE713", new Tile[]
         {
             new("privacy", "Privacidade", "Anúncios, histórico, Copilot e SmartScreen.", "\uE72E", "Sistema e segurança"),
-            new("debloat", "Aplicativos", "Remova apps do Windows que você não usa.", "\uE74D", "Sistema e segurança"),
+            new("service", "Atendimento técnico", "Comece o atendimento, melhore o PC do cliente e finalize: empresas, visitas e selo.", "\uE90F", "Sistema e segurança"),
+            new("debloat", "Aplicativos do Windows", "Remova apps do Windows que você não usa.", "\uE74D", "Sistema e segurança"),
             new("boot", "Inicialização e boot", "Como o Windows liga e desliga.", "\uE7E8", "Sistema e segurança"),
             new("periph", "Periféricos", "Mouse e teclado.", "\uE765", "Sistema e segurança"),
             new("security", "Segurança", "Antivírus, firewall e controle de contas.", "\uE72E", "Sistema e segurança"),
@@ -157,18 +159,30 @@ internal static class NavigationMap
         }),
         new("Manutenção", new SideItem[]
         {
-            new("hub-disks", "Discos", "\uEDA2"),
-            new("hub-drivers", "Drivers e BIOS", "\uE896"),
-            new("memory", "Memória", "\uE950"),
-            new("hub-otimizar", "Otimizar", "\uE945"),
-            new("hub-format", "Pós-Formatação", "\uE777"),
-            new("programs", "Programas", "\uE71D"),
+            // onze itens: separados por títulos pequenos; grupos e itens em ordem alfabética, com o Técnico sozinho no fim para achar rápido
+            new("hub-disks", "Discos", "\uEDA2", "Cuidar do PC"),
+            new("hub-drivers", "Drivers e BIOS", "\uE896", "Cuidar do PC"),
+            new("memory", "Memória", "\uE950", "Cuidar do PC"),
+            new("hub-otimizar", "Otimizar", "\uE945", "Cuidar do PC"),
+            new("formatbackup", "Backup para formatar", "\uE74E", "Formatação"),
+            new("iso-create", "Criar ISO", "\uE958", "Formatação"),
+            new("postinstall", "Pós-Formatação", "\uE777", "Formatação"),
+            new("reinstall", "Reinstalar sem pendrive", "\uE7E8", "Formatação"),
+            new("debloat", "Aplicativos do Windows", "\uECAA", "Programas"),
+            new("programs", "Programas", "\uE71D", "Programas"),
+            new("service", "Atendimento técnico", "\uE90F", "Técnico"),
         }),
-        new("Meu computador", new SideItem[]
+        new("Meu PC", new SideItem[]
         {
-            new("hub-meupc", "Meu PC", "\uE7F8"),
+            // ordem pedida pelo dono: primeiro o que o PC é, depois o que está ligado nele e o visual
+            new("sysinfo", "Resumo do PC", "\uE7F8"),
+            new("hardware", "Componentes", "\uE950"),
+            new("monitor-hz", "Monitor e Hz", "\uE7F4"),
+            new("win11", "Windows", "\uE782"),
             new("hub-perif", "Periféricos", "\uE765"),
-            new("hub-personal", "Personalização", "\uE771"),
+            new("wallpaper", "Papel de parede", "\uE771"),
+            new("rgb", "Iluminação RGB", "\uE790"),
+            new("fans", "Fans e controladora", "\uE9CA"),
         }),
         // informação (não são módulos do sistema): sempre no fim, separados por uma linha
         new("", new SideItem[]
@@ -189,7 +203,7 @@ internal static class NavigationMap
         "Internet e proteção" => new MenuArea(s.Header, "Internet", "\uE774", s.Items),
         "Jogos" => new MenuArea(s.Header, "Jogos", "\uE7FC", s.Items),
         "Manutenção" => new MenuArea(s.Header, "Manutenção", "\uE90F", s.Items),
-        "Meu computador" => new MenuArea(s.Header, "Meu PC", "\uE7F8", s.Items),
+        "Meu PC" => new MenuArea(s.Header, "Meu PC", "\uE7F8", s.Items),
         _ => new MenuArea("Ajuda e contato", "Ajuda", "\uE897", s.Items),
     }).ToList();
 
@@ -205,19 +219,17 @@ internal static class NavigationMap
     {
         // Administrador: só a conta de administrador vê no menu (o servidor confere a conta em cada chamada)
         ["admin"] = new[] { ("Site", "admin-site"), ("Suporte ao vivo", "admin-live") },
-        ["programs"] = new[] { ("Instalar", "programs-install"), ("Atualizar", "programs-installed"), ("Desinstalador", "uninstaller"), ("Aplicativos do Windows", "debloat") },
+        ["programs"] = new[] { ("Instalar", "programs-install"), ("Atualizar", "programs-installed"), ("Desinstalador", "uninstaller") },
         ["hub-control"] = new[]
         {
             // na ordem do uso, escolhida pelo dono; o resto do Controle fica recuado no menu lateral (PadSections)
             ("Meu controle", "mbc-overview"), ("Emulação", "mbc-emu"), ("Calibrador", "padcalib"), ("Luz", "mbc-light"), ("Ajustes finos", "mbc-tune"),
         },
-        ["hub-meupc"] = new[] { ("Resumo do PC", "sysinfo"), ("Componentes", "hardware"), ("Monitor e Hz", "monitor-hz"), ("Windows", "win11") },
         ["hub-perif"] = new[]
         {
             ("Teste de periféricos", "periphtest"), ("Limpar cache de USB", "ghosts"), ("Dispositivos conectados", "devices"),
             ("Pendrives e HDs externos", "removable"), ("Pendrive original?", "fakecheck"),
         },
-        ["hub-personal"] = new[] { ("Papel de parede", "wallpaper"), ("Iluminação RGB", "rgb"), ("Coolers, fans e controladora", "fans") },
         ["hub-otimizar"] = new[]
         {
             // Discos, Drivers e BIOS, Memória e Rede viraram módulos próprios no menu (a Rede é a Central de Rede)
@@ -237,7 +249,6 @@ internal static class NavigationMap
             ("Atualizar drivers", "drivers"), ("BIOS e atualizações", "bios"), ("Otimização da BIOS", "bios-tune"), ("Receita de BIOS", "recipe"), ("Remover drivers", "driver-removal"),
         },
         ["hub-seguranca"] = new[] { ("Proteção do Windows", "security"), ("Pontos de restauração", "restorepoints"), ("Central Desfazer", "undo") },
-        ["hub-format"] = new[] { ("Pós-Formatação", "postinstall"), ("Criar ISO", "iso-create"), ("Reinstalar sem pendrive", "reinstall"), ("Backup para formatar", "formatbackup"), ("Atendimento técnico", "service") },
         ["hub-sobre"] = new[] { ("Sobre", "about"), ("Sugestões", "suggest") },
         // Biblioteca de Jogos: quatro abas na ordem do uso. O Assistente, a latência e Jogos e energia abrem de dentro de Ajustes.
         // As telas continuam também nos grupos Otimizar e Testes e hardware do Painel, para quem procura por lá.
@@ -250,14 +261,12 @@ internal static class NavigationMap
     /// </summary>
     public static IReadOnlyDictionary<string, (string Icon, string Hint)> TabInfo { get; } = new Dictionary<string, (string, string)>
     {
-        ["programs-install"] = ("\uE896", "kits e programas"), ["programs-installed"] = ("\uE777", "versões novas"), ["uninstaller"] = ("\uE74D", "remover e limpar restos"), ["debloat"] = ("\uE71D", "apps que vêm no Windows"),
+        ["programs-install"] = ("\uE896", "kits e programas"), ["programs-installed"] = ("\uE777", "versões novas"), ["uninstaller"] = ("\uE74D", "remover e limpar restos"),
         ["mbc-overview"] = ("\uE7FC", "bateria e PC pronto"), ["padcalib"] = ("\uE9D9", "analógicos e gatilhos"), ["mbc-emu"] = ("\uE7FC", "Xbox, PS4 e PS5"), ["mbc-kbm"] = ("\uE765", "jogar no teclado e mouse"),
         ["mouse-aim"] = ("\uE765", "sensibilidade e curva"), ["mbc-light"] = ("\uE945", "LED e vibração"), ["mbc-tune"] = ("\uE713", "mira, botões e jogo"),
         ["mbc-perf"] = ("\uE9D9", "latência, USB e 1000 Hz"), ["pad-analyzer"] = ("\uE9D9", "cabo × Bluetooth"), ["usb-ports"] = ("\uE88E", "a melhor porta"),
         ["pad-competitive"] = ("\uE945", "futebol e corrida"), ["pad-overclock"] = ("\uE7FC", "DualSense e DS4"),
-        ["sysinfo"] = ("\uE7F8", "peças e Windows"), ["hardware"] = ("\uE950", "CPU, GPU, RAM e discos"), ["monitor-hz"] = ("\uE7F4", "taxa de atualização"), ["win11"] = ("\uE7F8", "versão e requisitos"),
         ["periphtest"] = ("\uE765", "teclado, mouse, som e câmera"), ["ghosts"] = ("\uE88E", "registros de USB antigos"), ["devices"] = ("\uE88E", "tudo que está ligado"), ["removable"] = ("\uEDA2", "pendrives e HDs"), ["fakecheck"] = ("\uE9D9", "capacidade falsa?"),
-        ["wallpaper"] = ("\uE771", "temas em alta resolução"), ["rgb"] = ("\uE771", "cores e efeitos"), ["fans"] = ("\uE945", "curvas e rotação"),
         ["hub-startup"] = ("\uE7E8", "inicialização e serviços"), ["hub-clean"] = ("\uE74D", "lixo, memória e registro"), ["tweaks-all"] = ("\uE713", "ajustes do Windows"), ["hub-disks"] = ("\uEDA2", "saúde, espaço e partições"),
         ["drivers"] = ("\uE896", "atualizar e limpar"), ["bios-tune"] = ("\uE950", "ajustes e guia"), ["speedtest"] = ("\uE9D9", "velocidade e ping"), ["repair"] = ("\uE90F", "SFC, DISM e CHKDSK"),
         ["proc-profiles"] = ("\uE945", "perfis de um clique"), ["startup"] = ("\uE7E8", "o que liga com o PC"), ["processes"] = ("\uE9D9", "o que está aberto"), ["services"] = ("\uE713", "serviços do Windows"),
@@ -267,8 +276,7 @@ internal static class NavigationMap
         ["diskmgr"] = ("\uEDA2", "criar, formatar e letras"), ["bios"] = ("\uE896", "versão e atualização"), ["recipe"] = ("\uE713", "passo a passo da placa"),
         ["driver-removal"] = ("\uE74D", "limpar driver antigo"),
         ["security"] = ("\uE72E", "antivírus e firewall"), ["restorepoints"] = ("\uE81C", "voltar o Windows"), ["undo"] = ("\uE7A7", "desfazer ajustes"),
-        ["postinstall"] = ("\uE896", "Windows novo pronto"), ["iso-create"] = ("\uE958", "a sua ISO do Windows"), ["reinstall"] = ("\uE777", "instalar pelo próprio disco"), ["formatbackup"] = ("\uE74E", "drivers e Wi-Fi"),
-        ["support"] = ("\uE716", "acesso remoto"), ["service"] = ("\uE90F", "clientes, visitas e selo"), ["admin-site"] = ("\uE774", "painel do site"), ["admin-live"] = ("\uE8F2", "quem pediu ajuda"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
+        ["support"] = ("\uE716", "acesso remoto"), ["admin-site"] = ("\uE774", "painel do site"), ["admin-live"] = ("\uE8F2", "quem pediu ajuda"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
         ["tweaks-game"] = ("\uE713", "otimizar o PC para jogos"), ["gameboost"] = ("\uE945", "escolha o modo"),
         ["gamelibrary"] = ("\uE7FC", "achados sozinhos"), ["gamefps"] = ("\uE9D9", "medir FPS e gargalo"),
     };

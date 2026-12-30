@@ -9,9 +9,9 @@ internal static class Tutorials
     private static readonly Dictionary<string, string> Sections = new(StringComparer.Ordinal)
     {
         ["home"] = "painel", ["live"] = "painel", ["hub-otimizar"] = "otimizar", ["hub-disks"] = "otimizar", ["hub-drivers"] = "otimizar", ["memory"] = "otimizar", ["hub-control"] = "controle", ["record"] = "gravacao", ["shorts"] = "gravacao",
-        ["bench"] = "jogos", ["hub-games"] = "jogos", ["hub-meupc"] = "meu-pc", ["programs"] = "programas",
-        ["hub-format"] = "formatacao", ["hub-seguranca"] = "seguranca", ["support"] = "suporte", ["remote"] = "suporte", ["service"] = "suporte", ["admin"] = "suporte", ["admin-live"] = "suporte", ["admin-site"] = "suporte", ["netcenter"] = "otimizar",
-        ["hub-perif"] = "perifericos", ["hub-personal"] = "personalizacao", ["license"] = "conta",
+        ["bench"] = "jogos", ["hub-games"] = "jogos", ["sysinfo"] = "meu-pc", ["hardware"] = "meu-pc", ["monitor-hz"] = "meu-pc", ["win11"] = "meu-pc", ["debloat"] = "programas", ["programs"] = "programas",
+        ["postinstall"] = "formatacao", ["iso-create"] = "formatacao", ["reinstall"] = "formatacao", ["formatbackup"] = "formatacao", ["hub-seguranca"] = "seguranca", ["support"] = "suporte", ["remote"] = "suporte", ["service"] = "suporte", ["admin"] = "suporte", ["admin-live"] = "suporte", ["admin-site"] = "suporte", ["netcenter"] = "otimizar",
+        ["hub-perif"] = "perifericos", ["wallpaper"] = "personalizacao", ["rgb"] = "personalizacao", ["fans"] = "personalizacao", ["license"] = "conta",
     };
 
     public static string SectionOf(string? key)

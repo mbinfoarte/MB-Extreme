@@ -147,11 +147,12 @@ public class CentralRedeAoVivoTests
         var side = NavigationMap.Sidebar.SelectMany(sec => sec.Items).Select(i => i.Key).ToList();
         foreach (string k in new[] { "hub-disks", "hub-drivers", "memory", "netcenter" }) Assert.Contains(k, side);
         var pt = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
-        // grupos com título em ordem alfabética, e os itens de cada grupo também (Jogos tem a ordem escolhida pelo dono)
+        // grupos com título em ordem alfabética, e os itens de cada grupo também (Jogos e Meu PC têm a ordem escolhida pelo dono; Manutenção é alfabética dentro de cada título pequeno)
         var groups = NavigationMap.Sidebar.Where(sec => sec.Header.Length > 0).ToList();
         Assert.Equal(groups.Select(g => g.Header).OrderBy(h => h, pt), groups.Select(g => g.Header));
         Assert.Equal(new[] { "hub-games", "hub-control", "bench" }, groups.Single(g => g.Header == "Jogos").Items.Select(i => i.Key));
-        foreach (var g in groups.Where(g => g.Header != "Jogos")) Assert.Equal(g.Items.Select(i => i.Title).OrderBy(t => t, pt), g.Items.Select(i => i.Title));
+        foreach (var g in groups.Where(g => g.Header is not ("Jogos" or "Meu PC")).SelectMany(g => g.Items.GroupBy(i => i.Group)))
+            Assert.Equal(g.Select(i => i.Title).OrderBy(t => t, pt), g.Select(i => i.Title));
         Assert.Equal(new[] { "hub-startup", "hub-clean", "tweaks-all", "repair" }, NavigationMap.Hubs["hub-otimizar"].Select(t => t.Key));
         Assert.Equal(new[] { "hub-disks" }, NavigationMap.HubPath("diskmgr"));
         Assert.Equal(new[] { "hub-drivers" }, NavigationMap.HubPath("bios-tune"));

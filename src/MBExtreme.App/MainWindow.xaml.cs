@@ -354,9 +354,16 @@ public partial class MainWindow : Window
         {
             var a = area;
             var items = new StackPanel { Visibility = Visibility.Collapsed };
+            string group = "";
             foreach (var item in area.Items)
             {
-                AddNavItem(items, item.Key, item.Title, item.Icon);
+                if (item.Group != group)
+                {
+                    group = item.Group;
+                    items.Children.Add(new TextBlock { Text = group, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(11, items.Children.Count == 0 ? 0 : 8, 8, 3), Foreground = (Brush)FindResource("MutedBrush") });
+                }
+                // área com muitos itens: linhas mais juntas, para caber sem rolar
+                AddNavItem(items, item.Key, item.Title, item.Icon, area.Items.Count > 8 ? 6 : 9);
                 if (item.Key == "netcenter") items.Children.Add(NetSections());
                 if (item.Key == "hub-control") items.Children.Add(PadSectionsPanel());
             }
@@ -581,7 +588,7 @@ public partial class MainWindow : Window
     private static readonly Brush IconIdle = new SolidColorBrush(Color.FromRgb(0xA3, 0xA3, 0xAD));
     private static readonly Brush IconActive = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x00));
 
-    private void AddNavItem(Panel host, string key, string title, string glyph)
+    private void AddNavItem(Panel host, string key, string title, string glyph, double pad)
     {
         var content = new DockPanel();
         var icon = new TextBlock
@@ -607,7 +614,7 @@ public partial class MainWindow : Window
             Tag = key,
             GroupName = "nav",
             Style = (Style)FindResource("SideItem"),
-            Padding = new Thickness(10, 9, 8, 9),
+            Padding = new Thickness(10, pad, 8, pad), ToolTip = title,
             Content = content,
         };
         System.Windows.Automation.AutomationProperties.SetName(radio, title);
@@ -822,7 +829,8 @@ public partial class MainWindow : Window
         var owner = NavigationMap.ModuleOf(key);
         var inner = CreateInner(key, tile);
         _inner[key] = inner;
-        return tile is null || owner is null ? inner : new SubPageHost(owner, tile, inner, k => Go(k));
+        // o que está no menu lateral abre direto, sem a barra de voltar: o menu já fica ao lado
+        return tile is null || owner is null || NavigationMap.SideKeyOf(key) == key ? inner : new SubPageHost(owner, tile, inner, k => Go(k));
     }
 
     /// <summary>Tela de abas (Limpeza, Dispositivos e discos...): cada aba é a ferramenta de sempre.</summary>

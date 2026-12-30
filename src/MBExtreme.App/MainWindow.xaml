@@ -145,7 +145,7 @@
                 </DockPanel>
             </Border>
 
-            <Border x:Name="MenuColumn" Width="200" Margin="6,0,0,0" CornerRadius="18" Visibility="Collapsed"
+            <Border x:Name="MenuColumn" Width="220" Margin="6,0,0,0" CornerRadius="18" Visibility="Collapsed"
                     Background="{StaticResource SidebarGlassBrush}" BorderBrush="{StaticResource SidebarEdgeBrush}" BorderThickness="1">
                 <DockPanel>
                     <TextBlock x:Name="ColumnTitle" DockPanel.Dock="Top" FontSize="16" FontWeight="SemiBold" Margin="18,16,12,10" TextTrimming="CharacterEllipsis" />

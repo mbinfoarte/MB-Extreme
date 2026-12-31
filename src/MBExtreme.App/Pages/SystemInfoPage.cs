@@ -10,7 +10,7 @@ public sealed class SystemInfoPage : ToolPageBase
 {
     private IReadOnlyList<InfoSection> _sections = Array.Empty<InfoSection>();
 
-    public SystemInfoPage() : base("Informações do sistema",
+    public SystemInfoPage() : base("Resumo do PC",
         "Processador, placa-mãe, memória, placa de vídeo, discos, rede e Windows em um só lugar. Só leitura: nada é alterado.")
     {
         AddButton("Atualizar", async (_, _) => await RunOnce(LoadAsync));

@@ -313,6 +313,10 @@ public sealed class AppSettings
     /// <summary>Último modo de ajuste do papel de parede (0 Preencher, 1 Ajustar, 2 Esticar, 3 Lado a lado, 4 Centralizar, 5 Esticar nos monitores).</summary>
     public int WallpaperFit { get; set; }
 
+    /// <summary>Papel de parede que a pessoa tinha antes do MB trocar (monitor → arquivo), para o botão "Voltar o de antes".</summary>
+    public Dictionary<string, string> WallpaperBefore { get; set; } = new();
+    public int WallpaperBeforeFit { get; set; }
+
     /// <summary>Ao clicar no X, esconder na bandeja (ao lado do relógio) em vez de fechar o programa.</summary>
     public bool MinimizeToTray { get; set; } = true;
 

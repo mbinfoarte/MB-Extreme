@@ -239,7 +239,7 @@ public partial class DashboardPage : UserControl
         RenderNotices();
     }
 
-    /// <summary>Avisos numa faixa em cima da roda da saúde: até 3 cartões curtos por linha. Sem nenhum aviso, a faixa some.</summary>
+    /// <summary>Avisos em cima da roda da saúde, em colunas que se ajustam à largura da janela. Sem nenhum aviso, a faixa some.</summary>
     private void RenderNotices()
     {
         if (_hero is null) return;
@@ -297,33 +297,35 @@ public partial class DashboardPage : UserControl
         if (_items.Count > 0) title.Children.Add(HealthText);
         head.Children.Add(title);
         NoticeColumn.Children.Add(head);
-        if (rating) NoticeColumn.Children.Add(_ratingCard ??= new RatingCard(() => { _ratingClosed = true; _ratingCard = null; RenderNotices(); }));
 
-        var cards = new System.Windows.Controls.Primitives.UniformGrid { Columns = Math.Max(1, Math.Min(3, list.Count)) };
-        foreach (var n in list) cards.Children.Add(NoticeCard(n, compact: false));
+        // quantas colunas couberem: num monitor ultrawide ficam muitas lado a lado; num notebook, duas ou três
+        var cards = new AdaptiveGrid { MinItemWidth = 250, MaxItemWidth = 360, Gap = 8 };
+        if (rating) cards.Children.Add(UiTree.Free(_ratingCard ??= new RatingCard(() => { _ratingClosed = true; _ratingCard = null; RenderNotices(); })));
+        foreach (var n in list) cards.Children.Add(NoticeCard(n));
         NoticeColumn.Children.Add(cards);
         Motion.Cascade(cards, 40);
     }
 
-    private Border NoticeCard(Notice n, bool compact)
+    private Border NoticeCard(Notice n)
     {
+        // de cima para baixo: ícone e tipo, título, explicação e os botões no rodapé (o cartão é estreito)
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var accent = new SolidColorBrush(n.Color);
-        var icon = GlassFx.Badge(n.Glyph, n.Color, 32);
-        grid.Children.Add(icon);
+        var icon = GlassFx.Badge(n.Glyph, n.Color, 30);
+        var top = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(icon, Dock.Left);
 
-        var text = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = n.Title + "\n" + n.Sub };
-        text.Children.Add(new TextBlock { Text = n.Tag, FontSize = 10, FontWeight = FontWeights.Bold, Foreground = accent });
-        text.Children.Add(new TextBlock { Text = n.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        if (!compact) text.Children.Add(new TextBlock { Text = n.Sub, FontSize = 11.5, Foreground = (Brush)FindResource("MutedBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
-        Grid.SetColumn(text, 1);
+        var text = new StackPanel { Margin = new Thickness(0, 7, 0, 9), ToolTip = n.Title + "\n" + n.Sub };
+        text.Children.Add(new TextBlock { Text = n.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 36 });
+        text.Children.Add(new TextBlock { Text = n.Sub, FontSize = 11.5, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 32, Margin = new Thickness(0, 2, 0, 0) });
+        Grid.SetRow(text, 1);
         grid.Children.Add(text);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Bottom };
         var main = new Button { Content = n.Button, Style = (Style)FindResource(n.Primary ? "PrimaryButton" : "GhostButton"), Padding = new Thickness(11, 4, 11, 4), FontSize = 12 };
         main.Click += (_, _) => n.Click();
         buttons.Children.Add(main);
@@ -338,15 +340,19 @@ public partial class DashboardPage : UserControl
             var close = new Button { Content = "✕", Style = (Style)FindResource("SideFooterButton"), Margin = new Thickness(6, 0, 0, 0), ToolTip = n.DismissTip };
             System.Windows.Automation.AutomationProperties.SetName(close, "Dispensar o aviso: " + n.Title);
             close.Click += (_, _) => dismiss();
-            buttons.Children.Add(close);
+            DockPanel.SetDock(close, Dock.Right);
+            top.Children.Add(close);
         }
-        Grid.SetColumn(buttons, 2);
+        top.Children.Add(icon);
+        top.Children.Add(new TextBlock { Text = n.Tag, FontSize = 10, FontWeight = FontWeights.Bold, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 4, 0), TextWrapping = TextWrapping.Wrap });
+        grid.Children.Add(top);
+        Grid.SetRow(buttons, 2);
         grid.Children.Add(buttons);
 
         var card = new Border
         {
             Background = (Brush)FindResource("Surface2Brush"), BorderBrush = (Brush)FindResource(n.Border), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 8, 8), Child = grid,
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 12, 10), Child = grid,
         };
         GlassFx.Attach(card, icon);
         return card;

@@ -230,16 +230,6 @@ public sealed partial class NetCenterPage
         return page;
     }
 
-    private async Task RunRouteAsync()
-    {
-        string host = _routeHost.Length > 0 ? _routeHost : "www.google.com";
-        await Busy($"Rastreando o caminho até {host}...", async ct =>
-        {
-            var progress = new Progress<string>(s => { _busyText = s; if (IsLoaded) Show(_section); });
-            _route = await Task.Run(() => RouteProbe.RunAsync(host, 443, 20, 3, progress, ct), ct);
-        });
-    }
-
     // ================================================================= Wi-Fi
 
     private UIElement WifiSection()

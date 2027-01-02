@@ -87,7 +87,6 @@ internal sealed class RatingCard : Border
         _close = close;
         CornerRadius = new CornerRadius(14);
         Padding = new Thickness(14, 12, 14, 12);
-        Margin = new Thickness(0, 0, 0, 8);
         BorderThickness = new Thickness(1);
         BorderBrush = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xC4, 0x00));
         Background = InviteApi.Res("SurfaceBrush");
@@ -107,7 +106,7 @@ internal sealed class RatingCard : Border
         head.Children.Add(titles);
         _root.Children.Add(head);
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        var row = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         for (int i = 1; i <= 5; i++)
         {
             int n = i;
@@ -123,7 +122,7 @@ internal sealed class RatingCard : Border
         row.Children.Add(_stars);
         row.Children.Add(_label);
         _root.Children.Add(row);
-        _root.Children.Add(new TextBlock { Text = "Toque nas estrelas. Leva 5 segundos e a gente lê cada resposta.", FontSize = 11, Foreground = InviteApi.Res("MutedBrush"), Margin = new Thickness(0, 6, 0, 0) });
+        _root.Children.Add(new TextBlock { Text = "Toque nas estrelas. Leva 5 segundos e a gente lê cada resposta.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = InviteApi.Res("MutedBrush"), Margin = new Thickness(0, 6, 0, 0) });
         _root.Children.Add(_follow);
         Child = _root;
     }

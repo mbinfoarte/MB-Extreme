@@ -107,6 +107,7 @@ public partial class MainWindow
 
         _bellPopup = new Popup
         {
+            // o botão do sino usa a letra de ícones, e a janelinha herdava essa letra: os textos viravam quadradinhos
             PlacementTarget = anchor, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade,
             Child = new Border
             {
@@ -114,6 +115,10 @@ public partial class MainWindow
                 CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Child = panel, Margin = new Thickness(0, 4, 0, 0),
             },
         };
+        var root = (Border)_bellPopup.Child;
+        System.Windows.Documents.TextElement.SetFontFamily(root, new FontFamily("Segoe UI"));
+        System.Windows.Documents.TextElement.SetFontSize(root, 12.5);
+        System.Windows.Documents.TextElement.SetForeground(root, (Brush)FindResource("TextBrush"));
         _bellPopup.IsOpen = true;
     }
 }

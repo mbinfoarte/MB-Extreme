@@ -6,124 +6,175 @@ using MBExtreme.UI.Controls;
 
 namespace MBExtreme.UI.Pages;
 
-/// <summary>"Ping e rotas": o antigo Analisador (ping e TCPing) e o rastreio de rotas numa tela só, com um campo de destino.</summary>
+/// <summary>"Ping e rotas": um destino e um botão; ping, TCPing e a rota saem juntos na mesma tela.</summary>
 public sealed partial class NetCenterPage
 {
-    private int _prMode;   // 0 Ping, 1 TCPing, 2 Rota
-    private string _prPort = "443";
+    /// <summary>Uma medição que se repete a cada segundo (ping ou TCPing), com o gráfico e as últimas respostas.</summary>
+    private sealed class Probe
+    {
+        public HopStats Stats = new() { Hop = 1 };
+        public readonly List<double> Values = new();
+        public readonly List<string> Lines = new();
+        public readonly AreaChart Chart = new() { Height = 110, Maximum = 50 };
+        public readonly TextBlock Big = new() { Text = "—", FontSize = 26, FontWeight = FontWeights.Bold };
+        public readonly TextBlock Summary = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8) };
+        public readonly TextBlock Out = new() { FontFamily = new FontFamily("Consolas"), FontSize = 12, Margin = new Thickness(0, 8, 0, 0) };
+
+        public void Reset()
+        {
+            Stats = new HopStats { Hop = 1 };
+            Values.Clear();
+            Lines.Clear();
+            Chart.Values = null;
+            Big.Text = "—";
+            Summary.Text = "Medindo...";
+            Out.Text = "";
+        }
+
+        public void Add(double? ms)
+        {
+            Stats.Add(ms);
+            Values.Add(ms ?? 0);
+            if (Values.Count > 60) Values.RemoveAt(0);
+            Lines.Insert(0, ms is { } v ? $"{DateTime.Now:HH:mm:ss}  {v,6:0.0} ms" : $"{DateTime.Now:HH:mm:ss}  sem resposta");
+            if (Lines.Count > 5) Lines.RemoveAt(5);
+            Chart.Maximum = Math.Max(50, Values.Max() * 1.2);
+            Chart.Values = Values.ToList();
+            Big.Text = Stats.Received > 0 ? $"{Stats.Average:0.0} ms" : "sem resposta";
+            Summary.Text = (Stats.Received > 0 ? $"Mínimo {Stats.BestOrZero:0.0} · máximo {Stats.Worst:0.0} · variação {Stats.Jitter:0.0} ms\n" : "") +
+                $"Perda {Stats.LossPercent:0.#}% · {Stats.Received} de {Stats.Sent} respostas";
+            Out.Text = string.Join("\n", Lines);
+        }
+    }
+
     private CancellationTokenSource? _pingCts;
-    private readonly List<double> _pingValues = new();
-    private readonly List<string> _pingLines = new();
-    private string _pingSummary = "";
-    private readonly AreaChart _pingChart = new() { Height = 120, Maximum = 100 };
-    private readonly TextBlock _pingOut = new() { FontFamily = new FontFamily("Consolas"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+    private int _tcpPort = 443;
+    private string _routeText = "";
+    private readonly Probe _pingProbe = new(), _tcpProbe = new();
+    private readonly ContentControl _routeView = new();
 
     private bool Pinging => _pingCts is { IsCancellationRequested: false };
 
     private UIElement PingRouteSection()
     {
-        var page = PageTop("Ping e rotas", "Ping mede o tempo até o destino. TCPing mede o tempo para abrir uma porta (bom para servidores de jogos). Rota mostra o caminho salto a salto, com perda e tempo.");
+        var page = PageTop("Ping e rotas", "Digite o destino e clique em Medir. O MB mostra o ping, o TCPing e o caminho até lá, tudo junto.");
 
-        var hostBox = new TextBox { Text = _routeHost, Width = 280, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 8, 8), VerticalContentAlignment = VerticalAlignment.Center,
-            ToolTip = "Site, endereço ou IP. Pode colar o endereço do navegador." };
+        var hostBox = new TextBox { Text = _routeHost, Width = 340, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 8, 8), VerticalContentAlignment = VerticalAlignment.Center, IsEnabled = !Pinging,
+            ToolTip = "Site, endereço ou IP. Para testar outra porta no TCPing, escreva no fim: exemplo.com:3074" };
+        System.Windows.Automation.AutomationProperties.SetName(hostBox, "Destino");
         hostBox.TextChanged += (_, _) => _routeHost = hostBox.Text.Trim();
-        var portBox = new TextBox { Text = _prPort, Width = 70, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 8, 8), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Porta (só TCPing)" };
-        portBox.TextChanged += (_, _) => _prPort = portBox.Text.Trim();
-
-        var dest = Wrap(hostBox,
-            Btn("Google", () => { _routeHost = "www.google.com"; Show("pingroute"); return Task.CompletedTask; }),
-            Btn("Cloudflare", () => { _routeHost = "1.1.1.1"; Show("pingroute"); return Task.CompletedTask; }));
-        var modes = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        string[] names = { "Ping", "TCPing", "Rota" };
-        for (int i = 0; i < names.Length; i++)
+        hostBox.KeyDown += async (_, e) => { if (e.Key == System.Windows.Input.Key.Enter && !Pinging) await MeasureAllAsync(); };
+        var go = Pinging ? Btn("Parar", () => { StopPing(); Show("pingroute"); return Task.CompletedTask; }, true)
+                         : Btn("Medir", async () => await MeasureAllAsync(), true);
+        Button Quick(string name, string host)
         {
-            int m = i;
-            var b = Btn(names[i], () => { if (_prMode != m) { StopPing(); _prMode = m; } Show("pingroute"); return Task.CompletedTask; }, i == _prMode);
-            b.Margin = new Thickness(0, 0, 6, 8);
-            modes.Children.Add(b);
+            var b = Btn(name, () => { _routeHost = host; Show("pingroute"); return Task.CompletedTask; });
+            b.IsEnabled = !Pinging;
+            return b;
         }
-        if (_prMode == 1)
-        {
-            modes.Children.Add(new TextBlock { Text = "Porta", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 6, 8), Foreground = Brush("MutedBrush") });
-            modes.Children.Add(portBox);
-        }
-        var go = _prMode == 2
-            ? Btn("Executar rastreio", async () => await RunRouteAsync(), true)
-            : Pinging ? Btn("Parar", () => { StopPing(); Show("pingroute"); return Task.CompletedTask; }, true)
-                      : Btn("Iniciar", async () => await RunPingAsync(), true);
-        go.Margin = new Thickness(10, 0, 0, 8);
-        modes.Children.Add(go);
-        page.Children.Add(Panel("Destino", new StackPanel { Children = { dest, modes } }, ""));
+        page.Children.Add(Panel("Destino", Wrap(hostBox, go, Quick("Cloudflare", "1.1.1.1"), Quick("Google", "www.google.com")), "\uE774"));
 
-        if (_prMode == 2)
+        if (_pingProbe.Stats.Sent == 0 && !Pinging)
         {
-            if (_route is { } r) page.Children.Add(RouteResult(r));
-            else page.Children.Add(Muted("Clique em \"Executar rastreio\". Leva de 20 a 60 segundos e não muda nada na rede.", 12.5));
+            page.Children.Add(Muted("Ping: o tempo até o destino. TCPing: o tempo para abrir uma porta, bom para servidores de jogos. Rota: por onde a conexão passa. Nada muda na sua rede.", 12.5));
             return page;
         }
 
-        if (_pingValues.Count == 0 && !Pinging)
-        {
-            page.Children.Add(Muted(_prMode == 1
-                ? "Clique em \"Iniciar\". O MB abre a porta do destino uma vez por segundo e mostra o tempo. Clique em \"Parar\" quando quiser."
-                : "Clique em \"Iniciar\". O MB mede o tempo até o destino uma vez por segundo. Clique em \"Parar\" quando quiser.", 12.5));
-            return page;
-        }
-        _pingOut.Text = string.Join("\n", _pingLines) + (_pingSummary.Length > 0 ? "\n\n" + _pingSummary : "");
-        page.Children.Add(Panel(_prMode == 1 ? $"TCPing · porta {_prPort}" : "Ping", new StackPanel { Children = { UiTree.Free(_pingChart), UiTree.Free(_pingOut) } }, ""));
+        var two = new Grid();
+        two.ColumnDefinitions.Add(new ColumnDefinition());
+        two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+        two.ColumnDefinitions.Add(new ColumnDefinition());
+        Border Card(string title, Probe p, string glyph) => Panel(title, new StackPanel { Children = { UiTree.Free(p.Big), UiTree.Free(p.Summary), UiTree.Free(p.Chart), UiTree.Free(p.Out) } }, glyph);
+        two.Children.Add(Card("Ping", _pingProbe, "\uE9D9"));
+        var right = Card($"TCPing · porta {_tcpPort}", _tcpProbe, "\uE968");
+        Grid.SetColumn(right, 2);
+        two.Children.Add(right);
+        page.Children.Add(two);
+        PaintRoute();
+        page.Children.Add(UiTree.Free(_routeView));
         return page;
+    }
+
+    private void PaintRoute()
+    {
+        if (_routeText.Length > 0)
+            _routeView.Content = Panel("Rota", new StackPanel
+            {
+                Children =
+                {
+                    Muted(_routeText, 12.5),
+                    new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0, 8, 0, 0), Foreground = new SolidColorBrush(Yellow), Background = Brush("Surface2Brush"), BorderThickness = new Thickness(0) },
+                },
+            }, "\uE816");
+        else _routeView.Content = _route is { } r ? RouteResult(r) : Panel("Rota", Muted("O caminho não foi medido até o fim. Clique em Medir de novo.", 12.5), "\uE816");
     }
 
     private void StopPing()
     {
         _pingCts?.Cancel();
         _pingCts = null;
+        _routeText = "";
     }
 
-    private async Task RunPingAsync()
+    private async Task MeasureAllAsync()
     {
         if (NetTarget.Parse(_routeHost) is not { } target) { SetStatus("Digite um site, endereço ou IP válido.", "WarnBrush"); return; }
-        int port = 0;
-        if (_prMode == 1)
-        {
-            if (target.Port is { } typed) _prPort = typed.ToString();
-            if (!int.TryParse(_prPort, out port) || port is < 1 or > 65535) { SetStatus("Porta inválida (1 a 65535).", "WarnBrush"); return; }
-        }
         StopPing();
+        SetStatus("");
         var cts = new CancellationTokenSource();
         _pingCts = cts;
-        _pingValues.Clear();
-        _pingLines.Clear();
-        _pingSummary = "";
-        _pingChart.Values = null;
+        _tcpPort = target.Port ?? 443;
+        _pingProbe.Reset();
+        _tcpProbe.Reset();
+        _route = null;
+        _routeText = "Procurando o caminho. Leva de 20 a 60 segundos...";
         Show("pingroute");
 
-        var stats = new HopStats { Hop = 1 };
         var token = cts.Token;
         try
         {
-            while (!token.IsCancellationRequested)
-            {
-                double? ms = _prMode == 1 ? await NetAnalyzer.TcpPingAsync(target.Host, port, 2000, token) : await NetAnalyzer.PingAsync(target.Host);
-                if (token.IsCancellationRequested) break;
-                stats.Add(ms);
-                _pingValues.Add(ms ?? 0);
-                if (_pingValues.Count > 60) _pingValues.RemoveAt(0);
-                _pingLines.Add(ms is { } v ? $"{DateTime.Now:HH:mm:ss}  {v,6:0.0} ms" : $"{DateTime.Now:HH:mm:ss}  sem resposta");
-                if (_pingLines.Count > 8) _pingLines.RemoveAt(0);
-                _pingSummary = $"Enviados {stats.Sent} · recebidos {stats.Received} · perda {stats.LossPercent:0.#}%" +
-                    (stats.Received > 0 ? $"\nmín {stats.BestOrZero:0.0} · média {stats.Average:0.0} · máx {stats.Worst:0.0} ms · variação {stats.Jitter:0.0} ms" : "");
-                _pingChart.Maximum = Math.Max(50, _pingValues.Max() * 1.2);
-                _pingChart.Values = _pingValues.ToList();
-                _pingOut.Text = string.Join("\n", _pingLines) + "\n\n" + _pingSummary;
-                await Task.Delay(1000, token);
-            }
+            await Task.WhenAll(
+                Repeat(_pingProbe, () => NetAnalyzer.PingAsync(target.Host), token),
+                Repeat(_tcpProbe, () => NetAnalyzer.TcpPingAsync(target.Host, _tcpPort, 2000, token), token),
+                MeasureRouteAsync(target.Host, cts));
         }
         catch (OperationCanceledException) { }
         finally
         {
             if (ReferenceEquals(_pingCts, cts)) _pingCts = null;
-            if (IsLoaded && _section == "pingroute") Show("pingroute");
+            if (IsLoaded && _section == "pingroute" && !Pinging) Show("pingroute");
+        }
+    }
+
+    private static async Task Repeat(Probe probe, Func<Task<double?>> measure, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            double? ms = await measure();
+            if (token.IsCancellationRequested) return;
+            probe.Add(ms);
+            await Task.Delay(1000, token);
+        }
+    }
+
+    private async Task MeasureRouteAsync(string host, CancellationTokenSource owner)
+    {
+        var token = owner.Token;
+        // só a medição atual pinta a tela: uma parada não pode apagar o texto da que começou depois
+        bool Mine() => ReferenceEquals(_pingCts, owner);
+        var progress = new Progress<string>(s => { if (Mine() && _routeText.Length > 0) { _routeText = s; PaintRoute(); } });
+        try
+        {
+            var route = await Task.Run(() => RouteProbe.RunAsync(host, _tcpPort, 20, 3, progress, token), token);
+            if (Mine()) _route = route;
+        }
+        catch (Exception ex) when (ex is System.Net.NetworkInformation.NetworkInformationException or System.Net.Sockets.SocketException or InvalidOperationException)
+        {
+            if (Mine()) SetStatus("Não foi possível medir a rota: " + ex.Message, "WarnBrush");
+        }
+        finally
+        {
+            if (Mine()) { _routeText = ""; PaintRoute(); }
         }
     }
 }

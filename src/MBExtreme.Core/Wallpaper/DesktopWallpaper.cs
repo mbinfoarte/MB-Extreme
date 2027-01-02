@@ -80,6 +80,16 @@ public static class DesktopWallpaper
         finally { Marshal.FinalReleaseComObject(com); }
     }
 
+    /// <summary>Papel que está agora num monitor e a posição (código do Windows). Serve para voltar ao de antes.</summary>
+    public static (string? Path, int Position) Current(string monitorId)
+    {
+        var com = Create();
+        if (com is null) return (null, 4);
+        try { return (com.GetWallpaper(monitorId), com.GetPosition()); }
+        catch (COMException) { return (null, 4); }
+        finally { Marshal.FinalReleaseComObject(com); }
+    }
+
     /// <summary>Modo antigo: um papel igual em todos os monitores (Windows sem a interface COM).</summary>
     private static bool LegacyApply(string imagePath, WallpaperFit fit)
     {

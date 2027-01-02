@@ -228,7 +228,7 @@ public sealed partial class NetCenterPage
         }
 
         page.Children.Add(Card("Ações rápidas", Wrap(
-            Btn("Traçar rota", () => { _prMode = 2; Show("pingroute"); return Task.CompletedTask; }),
+            Btn("Traçar rota", () => { Show("pingroute"); return Task.CompletedTask; }),
             Btn("Ver aparelhos da rede", () => { Show("lan"); return Task.CompletedTask; }),
             Btn("Reparar rede", () => { Show("repair"); return Task.CompletedTask; }))));
 

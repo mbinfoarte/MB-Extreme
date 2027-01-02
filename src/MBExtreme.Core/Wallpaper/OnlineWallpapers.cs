@@ -33,7 +33,7 @@ public static class Pexels
                 if (id.Length == 0 || !p.TryGetProperty("src", out var src) || src.ValueKind != JsonValueKind.Object) continue;
                 string Full() => Str(src, "original").Length > 0 ? Str(src, "original") : Str(src, "large2x");
                 string thumb = Str(src, "medium").Length > 0 ? Str(src, "medium") : Str(src, "large");
-                string full = Str(src, "large2x").Length > 0 ? Str(src, "large2x") : Full();
+                string full = Full();   // o original: a versão "large2x" tem só 1880 px de largura e borra em tela grande
                 if (!Safe(full) || !Safe(thumb)) continue;
                 result.Add(new OnlinePhoto(id,
                     p.TryGetProperty("width", out var w) && w.TryGetInt32(out int wi) ? wi : 0,
@@ -56,15 +56,15 @@ public static class Pexels
         if (!HasKey(key)) return Array.Empty<OnlinePhoto>();
         string q = query.Trim();
         string url = q.Length == 0
-            ? $"{CuratedUrl}?per_page=24&page={Math.Max(1, page)}"
-            : $"{SearchUrl}?query={Uri.EscapeDataString(q)}&per_page=24&page={Math.Max(1, page)}&orientation=landscape";
+            ? $"{CuratedUrl}?per_page=80&page={Math.Max(1, page)}"
+            : $"{SearchUrl}?query={Uri.EscapeDataString(q)}&per_page=80&size=large&page={Math.Max(1, page)}&orientation=landscape";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue(key.Trim());
         try
         {
             using var response = await http.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode) return Array.Empty<OnlinePhoto>();
-            return Parse(await response.Content.ReadAsStringAsync(ct));
+            return Parse(await response.Content.ReadAsStringAsync(ct)).Where(p => WallpaperQuality.Is4K(p.Width, p.Height)).ToList();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return Array.Empty<OnlinePhoto>(); }
     }

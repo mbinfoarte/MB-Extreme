@@ -67,6 +67,19 @@ public static class MbGallery
         catch (JsonException) { return Array.Empty<MbGalleryItem>(); }
     }
 
+    /// <summary>
+    /// O que aparece na tela: só artes 4K nítidas. As da primeira leva (fora de "wallpapers/v2/") têm 3840 × 2160 no arquivo, mas foram
+    /// ampliadas de imagens menores e ficam borradas. As versões em pé repetidas também saem: o MB já escolhe a versão certa por monitor.
+    /// </summary>
+    public static IReadOnlyList<MbGalleryItem> Sharp(IEnumerable<MbGalleryItem> items)
+    {
+        var all = items.Where(i => i.File.StartsWith("wallpapers/v2/", StringComparison.Ordinal))
+            .Select(i => i with { Variants = i.Variants?.Where(v => WallpaperQuality.Is4K(v.Width, v.Height)).ToList() })
+            .Where(i => WallpaperQuality.Is4K(i.Width, i.Height)).ToList();
+        return all.Where(i => !all.Any(o => o.Id != i.Id && o.Variants?.Any(v => v.File == i.File) == true))
+            .OrderBy(i => i.Title, StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true)).ToList();
+    }
+
     public static bool IsSafePath(string? path) =>
         path is { Length: > 0 and < 200 } && path.StartsWith("wallpapers/", StringComparison.Ordinal) && !path.Contains("..") && !path.Contains('\\')
         && !path.Contains(':') && (path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))

@@ -55,7 +55,7 @@ public class PapelDeParedeTests
         Assert.Equal("123", p.Id);
         Assert.Equal("Fulano", p.Author);
         Assert.Equal(3840, p.Width);
-        Assert.EndsWith("l2x.jpg", p.FullUrl);
+        Assert.EndsWith("o.jpg", p.FullUrl);   // o original, não a versão pequena
         Assert.EndsWith("m.jpg", p.ThumbUrl);
         Assert.Empty(Pexels.Parse("não é json"));
         Assert.Empty(Pexels.Parse("{}"));

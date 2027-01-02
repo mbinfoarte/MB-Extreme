@@ -34,6 +34,8 @@ public static class WallpaperFitText
         _ => 4,
     };
 
+    public static WallpaperFit FromPosition(int position) => Enum.GetValues<WallpaperFit>().First(f => Position(f) == Math.Clamp(position, 0, 5));
+
     /// <summary>(WallpaperStyle, TileWallpaper) do registro, para o modo antigo (SystemParametersInfo), quando o COM não existe.</summary>
     public static (string Style, string Tile) LegacyRegistry(WallpaperFit fit) => fit switch
     {
@@ -45,4 +47,10 @@ public static class WallpaperFitText
         WallpaperFit.Span => ("22", "0"),
         _ => ("10", "0"),
     };
+}
+
+/// <summary>Só entra na galeria imagem 4K de verdade: pelo menos 3840 × 2160, deitada ou em pé.</summary>
+public static class WallpaperQuality
+{
+    public static bool Is4K(int width, int height) => Math.Max(width, height) >= 3840 && Math.Min(width, height) >= 2160;
 }

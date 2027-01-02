@@ -124,8 +124,7 @@
                         </Border.Background>
                     </Border>
                     <StackPanel DockPanel.Dock="Bottom">
-                        <StackPanel x:Name="RailBottom" />
-                        <Button Style="{StaticResource RailAccount}" Click="Account_Click" ToolTip="Licença e conta" AutomationProperties.Name="Minha conta">
+                        <Button Style="{StaticResource RailAccount}" Click="Account_Click" ToolTip="Minha conta" AutomationProperties.Name="Minha conta">
                             <StackPanel>
                                 <Border x:Name="AccountRing" CornerRadius="17" BorderThickness="2" BorderBrush="Transparent" Padding="1" HorizontalAlignment="Center">
                                     <Border x:Name="RailAvatar" Width="28" Height="28" CornerRadius="14" Background="{StaticResource AccentBrush}">

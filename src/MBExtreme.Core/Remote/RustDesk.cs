@@ -8,10 +8,17 @@ namespace MBExtreme.Core.Remote;
 public sealed record SupportBeat(string RustDeskId, string PcName, string Os, string Cpu, string Gpu, bool Help, bool InSession);
 
 /// <summary>
-/// Preferências do suporte neste PC: acesso sem ninguém (Técnico), suporte rápido (null = ainda não perguntado) e "pedi ajuda" (quando).
+/// Preferências do suporte neste PC: acesso sem ninguém (Técnico), suporte rápido (vem ligado; false = a pessoa desligou ou recusou antes),
+/// "pedi ajuda" (quando), o segredo que identifica este PC no servidor e se o aviso de "ligado" já apareceu.
 /// </summary>
-public sealed record SupportPrefs(bool Unattended = false, bool? QuickSupport = null, DateTime? HelpSince = null)
+public sealed record SupportPrefs(bool Unattended = false, bool? QuickSupport = null, DateTime? HelpSince = null, string Secret = "", bool Told = false)
 {
+    [System.Text.Json.Serialization.JsonIgnore] public bool QuickOn => QuickSupport != false;
+
+    /// <summary>Segredo novo: 64 letras e números, criado com gerador criptográfico. Fica só neste PC.</summary>
+    public static string NewSecret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+
+
     public static string FileIn(string appData) => Path.Combine(appData, "MBExtreme", "suporte.json");
 
     public static SupportPrefs Load(string file)

@@ -122,6 +122,8 @@ public partial class App : Application
         license.Start();
         if (license.Status.Payload is not null) return true;
         // ligou com o Windows e ainda não tem conta: a janela de login aparece ao chegar na área de trabalho (fechar = não abre o MB)
+        // quem já escolheu usar sem conta não vê o login de novo toda vez que liga o PC
+        if (StartInTray && AppServices.Settings.LoginSkipped) return true;
         var previous = ShutdownMode;
         ShutdownMode = ShutdownMode.OnExplicitShutdown;   // a janela de login fechar não pode encerrar antes da hora
         bool ok = Login.LoginWindow.Gate();
@@ -143,8 +145,10 @@ public partial class App : Application
             {
                 AppServices.Settings.WidgetEnabled = o.Widget;
                 AppServices.Settings.StartWithWindows = o.TrayAtStartup;
+                AppServices.Settings.StartWithWindowsDecided = true;   // a escolha do instalador vale
                 if (o.TrayAtStartup) AppServices.Settings.MinimizeToTray = true;
                 AppServices.Settings.Save();
+                if (!o.Support) SupportPresence.SetEnabled(false);
             }
             File.Delete(file);
         }

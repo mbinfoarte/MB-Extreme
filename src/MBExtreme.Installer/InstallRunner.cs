@@ -6,7 +6,7 @@ using MBExtreme.Core.Setup;
 
 namespace MBExtreme.Installer;
 
-internal sealed record InstallOptions(string Directory, bool DesktopShortcut, bool StartMenuShortcut, bool Widget = false, bool TrayAtStartup = false);
+internal sealed record InstallOptions(string Directory, bool DesktopShortcut, bool StartMenuShortcut, bool Widget = false, bool TrayAtStartup = false, bool Support = true);
 
 /// <summary>Copia o aplicativo (pacote embutido) para a pasta escolhida e integra ao Windows.</summary>
 internal static class InstallRunner
@@ -57,7 +57,7 @@ internal static class InstallRunner
 
         progress.Report((97, "Guardando as suas escolhas"));
         // barra flutuante e Painel MB na bandeja: o programa aplica na primeira abertura
-        try { File.WriteAllText(Path.Combine(root, FirstRunOptions.FileName), new FirstRunOptions(options.Widget, options.TrayAtStartup).ToJson()); }
+        try { File.WriteAllText(Path.Combine(root, FirstRunOptions.FileName), new FirstRunOptions(options.Widget, options.TrayAtStartup, options.Support).ToJson()); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         if (options.TrayAtStartup) StartupTask.Enable(exe);
         else StartupTask.Disable();

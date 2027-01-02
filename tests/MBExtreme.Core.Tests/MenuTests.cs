@@ -95,15 +95,20 @@ public class AbasDosModulosTests
     }
 
     [Fact]
-    public void Administrador_tem_as_abas_em_ordem_alfabetica_e_fica_fora_do_suporte()
+    public void Administrador_fica_dentro_da_conta_em_grupos_e_em_ordem_alfabetica()
     {
-        var tabs = MBExtreme.UI.NavigationMap.Hubs["admin"];
-        Assert.Equal(new[] { "admin-site", "admin-live" }, tabs.Select(t => t.Key));
-        Assert.Equal(tabs.Select(t => t.Title).OrderBy(t => t, StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true)), tabs.Select(t => t.Title));
+        var items = MBExtreme.UI.NavigationMap.Areas[^1].Items;
+        Assert.Equal("license", items[0].Key);
+        Assert.All(items.Skip(1), i => Assert.True(MBExtreme.UI.NavigationMap.IsAdmin(i.Key)));
+        Assert.False(MBExtreme.UI.NavigationMap.IsAdmin("license"));
+        var pt = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
+        Assert.Equal(new[] { "Atendimento", "Clientes", "Dinheiro", "Programa" }, items.Skip(1).Select(i => i.Group).Distinct());
+        foreach (var g in items.Skip(1).GroupBy(i => i.Group)) Assert.Equal(g.Select(i => i.Title).OrderBy(t => t, pt), g.Select(i => i.Title));
+        // as telas do administrador não aparecem na busca de quem é cliente
+        Assert.DoesNotContain(MBExtreme.UI.NavigationMap.Search("chaves de licença"), r => MBExtreme.UI.NavigationMap.IsAdmin(r.Tile.Key));
         // o atendimento é do plano Técnico e fica direto no menu
         Assert.Equal("service", MBExtreme.UI.NavigationMap.SideKeyOf("service"));
         Assert.Equal(MBExtreme.Core.Licensing.FeaturePolicy.Tecnico, MBExtreme.Core.Licensing.FeaturePolicy.RequiredPlan("service"));
-        Assert.Contains(MBExtreme.UI.NavigationMap.Sidebar.SelectMany(s => s.Items), i => i.Key == "admin");
     }
 }
 

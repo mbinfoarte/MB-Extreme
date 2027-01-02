@@ -97,6 +97,32 @@ public static class RustDeskHost
         Process.Start(info);
     }
 
+    /// <summary>
+    /// Há uma janela de acesso a outro PC aberta aqui? O RustDesk reaproveita a janela: ao desconectar ela só fica escondida, por isso vale
+    /// a visibilidade e não o processo (o que é aberto pelo comando avisa o programa principal e fecha logo).
+    /// </summary>
+    public static bool ViewerOpen()
+    {
+        bool open = false;
+        var name = new System.Text.StringBuilder(64);
+        EnumWindows((window, _) =>
+        {
+            name.Clear();
+            if (!IsWindowVisible(window) || GetClassName(window, name, name.Capacity) == 0 || name.ToString() != ViewerClass) return true;
+            open = true;
+            return false;
+        }, IntPtr.Zero);
+        return open;
+    }
+
+    /// <summary>Classe das janelas de acesso do RustDesk 1.5 (conferida no código-fonte oficial).</summary>
+    private const string ViewerClass = "RustdeskMultiWindow";
+
+    private delegate bool EnumProc(IntPtr window, IntPtr state);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr state);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int max);
+
     /// <summary>Tem alguém conectado neste PC agora? (o RustDesk abre o gerenciador de conexão "--cm" durante a sessão)</summary>
     public static bool SessionOpen()
     {

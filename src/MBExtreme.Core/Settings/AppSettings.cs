@@ -328,6 +328,12 @@ public sealed class AppSettings
 
     /// <summary>Abrir o MB Extreme com o Windows, direto na bandeja.</summary>
     public bool StartWithWindows { get; set; }
+    /// <summary>Já decidiu se abre com o Windows (no instalador, nas opções ou ligado sozinho uma vez): não liga de novo por conta própria.</summary>
+    public bool StartWithWindowsDecided { get; set; }
+    /// <summary>Escolheu "Pular por enquanto" no login: ao ligar com o Windows, o programa vai direto para perto do relógio.</summary>
+    public bool LoginSkipped { get; set; }
+    /// <summary>Mensagens do administrador que já apareceram neste PC (as últimas 50).</summary>
+    public List<string> MessagesSeen { get; set; } = new();
     /// <summary>Tipos de aviso desligados (nomes de NoticeKind).</summary>
     public List<string> NoticesOff { get; set; } = new();
     /// <summary>Mostrar os avisos também como aviso do Windows (canto da tela).</summary>

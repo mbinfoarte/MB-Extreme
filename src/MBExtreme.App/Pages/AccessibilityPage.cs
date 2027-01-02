@@ -84,11 +84,7 @@ public sealed class AccessibilityPage : ToolPageBase
         startup.Click += (_, _) =>
         {
             bool on = startup.IsChecked == true;
-            bool ok = on ? Environment.ProcessPath is { } exe && MBExtreme.Core.Setup.StartupTask.Enable(exe) : MBExtreme.Core.Setup.StartupTask.Disable() || !MBExtreme.Core.Setup.StartupTask.IsEnabled();
-            if (!ok) { startup.IsChecked = !on; SetStatus("O Windows não deixou mudar a inicialização automática.", "BadBrush"); return; }
-            AppServices.Settings.StartWithWindows = on;
-            if (on) AppServices.Settings.MinimizeToTray = true;
-            AppServices.Settings.Save();
+            if (!SupportPresence.SetStartup(on)) { startup.IsChecked = !on; SetStatus("O Windows não deixou mudar a inicialização automática.", "BadBrush"); return; }
             SetStatus(on ? "Pronto: o MB Extreme abre com o Windows, só na bandeja." : "O MB Extreme não abre mais sozinho com o Windows.", "OkBrush");
         };
         Body.Children.Add(startup);

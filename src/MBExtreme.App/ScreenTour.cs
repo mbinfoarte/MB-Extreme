@@ -28,7 +28,7 @@ internal static class ScreenTour
         var keys = new List<string>();
         void Add(string key)
         {
-            if (key is "admin" or "admin-site" or "admin-live" or "service" || keys.Contains(key)) return;   // telas do administrador e o atendimento (dados de clientes) ficam de fora
+            if (NavigationMap.IsAdmin(key) || key == "service" || keys.Contains(key)) return;   // telas do administrador e o atendimento (dados de clientes) ficam de fora
             if (NavigationMap.Hubs.TryGetValue(key, out var tabs)) { foreach (var t in tabs) Add(t.Key); return; }
             keys.Add(key);
         }
@@ -118,6 +118,18 @@ internal static class ScreenTour
         catch (Exception ex) { Log($"promoções: erro ({ex.GetType().Name}: {ex.Message})"); }
         try { await WidgetShotsAsync(folder, Log); }
         catch (Exception ex) { Log($"widget: erro ({ex.GetType().Name}: {ex.Message})"); }
+        // telas do administrador com dados de exemplo (nenhuma conversa com o servidor)
+        foreach (var item in NavigationMap.Areas[^1].Items.Where(i => NavigationMap.IsAdmin(i.Key)))
+        {
+            try
+            {
+                host.Content = MainWindow.CreateInner(item.Key, NavigationMap.TileOf(item.Key));
+                await Task.Delay(1800);
+                Save(window, Path.Combine(folder, $"650-{Safe(item.Key)}.png"));
+            }
+            catch (Exception ex) { Log($"{item.Key}: erro ({ex.GetType().Name}: {ex.Message})"); }
+        }
+        host.Content = null;
         try { await MenuShotsAsync(folder); }
         catch (Exception ex) { Log($"menu: erro ({ex.GetType().Name}: {ex.Message})"); }
         Log("Terminou");
@@ -134,7 +146,7 @@ internal static class ScreenTour
         await Task.Delay(4000);
         foreach (var area in NavigationMap.Areas)
         {
-            main.Go(area.Items.First(i => i.Key != "admin").Key);
+            main.Go(area.Items[0].Key);
             await Task.Delay(2500);
             Save(main, Path.Combine(folder, $"700-menu-{Safe(area.Short)}.png"));
         }

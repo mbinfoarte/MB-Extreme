@@ -25,7 +25,7 @@ public static partial class CloudBackup
     {
         "WidgetX", "WidgetY", "LastHealthScore", "LastHealthUtc", "LicenseLastSeenUtcTicks", "LoginPromptSnoozeUtc", "RatingImproved", "RatingSnoozeUtc", "RatingDone",
         "BetaNoticeHiddenBuild", "DismissedVideoId", "ProcessProfileStartup", "ProcessProfileTweaks", "ProcessProfile", "CleanupFreedTotalBytes",
-        "BiosLog", "StudioPixOwnImage", "PcMode", "LastBackupUtc", "LastBackupHash",
+        "BiosLog", "StudioPixOwnImage", "PcMode", "LastBackupUtc", "LastBackupHash", "StartWithWindowsDecided", "LoginSkipped", "MessagesSeen",
     };
 
     /// <summary>Esta configuração pode ir para a nuvem?</summary>

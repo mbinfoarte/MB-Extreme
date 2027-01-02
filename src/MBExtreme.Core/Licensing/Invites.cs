@@ -22,6 +22,9 @@ public sealed record SupportListItem(string DeviceId, string Name, string Email,
 
 public sealed record SupportList(List<SupportListItem> Items, long Now);
 
+/// <summary>Mensagem do administrador. Link: nenhum, planos, whatsapp ou tela (abre a tela <see cref="Screen"/> do programa).</summary>
+public sealed record PcMessage(string Id, string Kind, string Title, string Text, string Link, string Screen, string Button, long StartAt);
+
 public sealed record FeedbackData(int Stars, List<string> Likes, List<string> Issues, string Comment, string Version, string Plan, bool Publish = false);
 
 /// <summary>"Indique um amigo" e a avaliação do programa (servidor de licenças, autenticado pela licença deste PC).</summary>
@@ -103,20 +106,37 @@ public sealed class InviteClient
     }
 
     /// <summary>Suporte rápido: avisa o painel do administrador que este PC está online (ID de acesso, nunca a senha).</summary>
-    public async Task SupportHeartbeatAsync(string license, string deviceId, MBExtreme.Core.Remote.SupportBeat beat, CancellationToken token = default)
+    /// <param name="license">Licença de uma conta; null = PC sem conta (ou ativado só por chave), que se identifica pelo segredo.</param>
+    /// <param name="secret">Segredo criado neste PC: prova ao servidor que é sempre o mesmo computador.</param>
+    public async Task SupportHeartbeatAsync(string? license, string deviceId, string secret, MBExtreme.Core.Remote.SupportBeat beat, CancellationToken token = default)
     {
-        using var r = await PostAsync("/v1/support/heartbeat", new
+        using var r = await PostAsync(license is null ? "/v1/support/visitor" : "/v1/support/heartbeat", new
         {
-            license, deviceId,
+            license, deviceId, secret,
             support = new { rustdeskId = beat.RustDeskId, pcName = beat.PcName, os = beat.Os, cpu = beat.Cpu, gpu = beat.Gpu, help = beat.Help, inSession = beat.InSession },
         }, token);
     }
 
     /// <summary>Tira este PC do painel de suporte (o cliente desligou o suporte rápido).</summary>
-    public async Task SupportOptOutAsync(string license, string deviceId, CancellationToken token = default)
+    public async Task SupportOptOutAsync(string? license, string deviceId, string secret, CancellationToken token = default)
     {
-        using var r = await PostAsync("/v1/support/optout", new { license, deviceId }, token);
+        using var r = await PostAsync("/v1/support/optout", new { license, deviceId, secret }, token);
     }
+
+    /// <summary>Mensagens do administrador para este PC (com ou sem conta).</summary>
+    public async Task<List<PcMessage>> MessagesAsync(string? license, string deviceId, CancellationToken token = default)
+    {
+        using var r = await PostAsync("/v1/messages", new { license, deviceId }, token);
+        return (await r.Content.ReadFromJsonAsync<PcMessages>(Json, token))?.Items ?? new();
+    }
+
+    /// <summary>Avisa que a mensagem apareceu na tela (ou que a pessoa clicou no botão).</summary>
+    public async Task MessageShownAsync(string? license, string deviceId, string id, bool clicked, CancellationToken token = default)
+    {
+        using var r = await PostAsync("/v1/messages", new { license, deviceId, shown = new { id, clicked } }, token);
+    }
+
+    private sealed record PcMessages(List<PcMessage> Items);
 
     /// <summary>
     /// Lista do "Suporte ao vivo" (a mesma do painel do site). Devolve null quando a conta não é de administrador, para a tela
@@ -172,7 +192,7 @@ public sealed class InviteClient
         throw new LicenseNetworkException(message);
     }
 
-    private static async Task<string> MessageOf(HttpResponseMessage r, CancellationToken token)
+    internal static async Task<string> MessageOf(HttpResponseMessage r, CancellationToken token)
     {
         try
         {

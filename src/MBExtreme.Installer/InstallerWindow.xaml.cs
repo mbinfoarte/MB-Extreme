@@ -228,7 +228,7 @@ public partial class InstallerWindow : Window
         Title = WorkingTitle;
         ShowInstalling();
 
-        var options = new InstallOptions(_directory, DesktopBox.IsChecked == true, StartMenuBox.IsChecked == true, WidgetBox.IsChecked == true, TrayBox.IsChecked == true);
+        var options = new InstallOptions(_directory, DesktopBox.IsChecked == true, StartMenuBox.IsChecked == true, WidgetBox.IsChecked == true, TrayBox.IsChecked == true, SupportBox.IsChecked == true);
         var progress = new Progress<(double Percent, string Message)>(p =>
         {
             if (_state == State.Installing) Pc.Progress.Report(p.Percent, p.Message);

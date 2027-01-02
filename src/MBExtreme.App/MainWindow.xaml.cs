@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => _updates?.InstallPendingOnExit();   // atualização baixada: instala ao fechar
         AppServices.Videos.Start();   // vídeo novo do canal: aviso no canto e faixa no Painel
         Loaded += async (_, _) => await _updates.CheckAsync();
-        ContentRendered += (_, _) => { _ = Task.Delay(1000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(Controls.AnimClock.MarkReady))); Pages.WhatsNew.ShowOnceAfterUpdate(this); TrialEnd.ShowIfNeeded(this); if (Pages.PostInstallPage.FromIso() is not null) Go("postinstall"); SupportPresence.Start(this); CheckAdminAsync(); };
+        ContentRendered += (_, _) => { _ = Task.Delay(1000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(Controls.AnimClock.MarkReady))); Pages.WhatsNew.ShowOnceAfterUpdate(this); TrialEnd.ShowIfNeeded(this); if (Pages.PostInstallPage.FromIso() is not null) Go("postinstall"); };
         if (AppServices.Boost.Settings.BoostAuto) AppServices.Boost.SetAuto(true);
         AppServices.Games.Start();   // jogos do PC: procura, prepara e avisa os novos
         AppServices.AutoMemory.StartIfEnabled();
@@ -182,6 +182,10 @@ public partial class MainWindow : Window
         _tray = new TrayIcon(this, ShowFromTray, ToggleWidget, () => AppServices.Settings.WidgetEnabled, ExitApp, ShowTrayPanel);
         SetupNotices();
         StartupNotice();
+        // funcionam também com o programa só na bandeja
+        SupportPresence.Start();
+        PcMessagesWatch.Start();
+        CheckAdminAsync();
         if (AppServices.Settings.WidgetEnabled) ShowWidget();
         // botão direito do Windows ligado: regrava (o caminho do programa pode ter mudado numa atualização)
         if (AppServices.Settings.ShellMenuEnabled && Environment.ProcessPath is { } exe)
@@ -227,6 +231,13 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         Topmost = true; Topmost = false;
+    }
+
+    /// <summary>Clique num aviso do canto da tela: traz a janela e abre a tela.</summary>
+    internal void OpenFromToast(string key)
+    {
+        ShowFromTray();
+        OpenFromMenu(key);
     }
 
     /// <summary>Liga/desliga o widget pela tela de Acessibilidade.</summary>
@@ -278,14 +289,14 @@ public partial class MainWindow : Window
     /// <summary>Janela principal, para as páginas pedirem navegação (ex.: o painel abre a limpeza).</summary>
     internal static MainWindow? Current { get; private set; }
 
-    /// <summary>Abre uma página pelo nome e destaca o módulo dela no menu lateral.</summary>
-    /// <summary>Abre a Central de Rede em "Ping e rotas", no modo Rota, já com o destino.</summary>
+    /// <summary>Abre a Central de Rede em "Ping e rotas", já com o destino.</summary>
     internal void OpenRoute(string host)
     {
         Go("netanalyzer");
         if (_inner.TryGetValue("netcenter", out var net) && net is NetCenterPage center) center.OpenRoute(host);
     }
 
+    /// <summary>Abre uma página pelo nome e destaca o módulo dela no menu lateral.</summary>
     internal void Go(string key, bool autoStart = false, bool deep = false)
     {
         if (NavigationMap.MovedTo.TryGetValue(key, out string? moved)) key = moved;
@@ -336,7 +347,10 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, RadioButton> _railPages = new();
     private RadioButton? _railSearch;
     private MenuArea? _area;
-    private bool _account, _finding;
+    private bool _finding;
+    /// <summary>Itens e títulos da área Conta que só o administrador vê.</summary>
+    private readonly List<UIElement> _adminNav = new();
+    private TextBlock? _noticeCount;
 
     /// <summary>
     /// Menu em duas partes: o trilho (áreas, sempre no mesmo lugar) e a coluna com os módulos da área escolhida.
@@ -360,7 +374,9 @@ public partial class MainWindow : Window
                 if (item.Group != group)
                 {
                     group = item.Group;
-                    items.Children.Add(new TextBlock { Text = group, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(11, items.Children.Count == 0 ? 0 : 8, 8, 3), Foreground = (Brush)FindResource("MutedBrush") });
+                    var title = new TextBlock { Text = group, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(11, items.Children.Count == 0 ? 0 : 8, 8, 3), Foreground = (Brush)FindResource("MutedBrush") };
+                    if (NavigationMap.IsAdmin(item.Key)) HideUntilAdmin(title);
+                    items.Children.Add(title);
                 }
                 // área com muitos itens: linhas mais juntas, para caber sem rolar
                 AddNavItem(items, item.Key, item.Title, item.Icon, area.Items.Count > 8 ? 6 : 9);
@@ -368,7 +384,15 @@ public partial class MainWindow : Window
                 if (item.Key == "hub-control") items.Children.Add(PadSectionsPanel());
             }
             NavPanel.Children.Add(items);
-            _areas[area] = (AddRail(area == NavigationMap.Areas[^1] ? RailBottom : RailPanel, area.Short, area.Icon, area.Title, () => OpenArea(a)), items);
+            // a Conta usa o botão com a foto, no pé do trilho
+            bool account = area == NavigationMap.Areas[^1];
+            _areas[area] = (AddRail(account ? new StackPanel() : RailPanel, area.Short, area.Icon, area.Title, () => OpenArea(a)), items);
+        }
+        RailPanel.Children.Add(new Border { Height = 1, Margin = new Thickness(18, 6, 18, 6), Background = (Brush)FindResource("BorderBrush") });
+        foreach (var item in NavigationMap.RailLinks)
+        {
+            string key = item.Key;
+            _railPages[key] = AddRail(RailPanel, item.Title, item.Icon, item.Title, () => OpenFromMenu(key));
         }
         SyncMenu("home", "home");
     }
@@ -441,7 +465,7 @@ public partial class MainWindow : Window
         NetBoxText.Visibility = net is null ? Visibility.Collapsed : Visibility.Visible;
         if (net is not null)
             NetBoxText.Text = "IP: " + string.Join(", ", net.Ipv4.Take(1)) + "\nRoteador: " + string.Join(", ", net.Gateways.Take(1)) + "\nDNS: " + string.Join(" / ", net.Dns.Take(2));
-        if (_area?.Items.Any(i => i.Key == "netcenter") == true && !_finding && !_account) NetBox.Visibility = Visibility.Visible;
+        if (_area?.Items.Any(i => i.Key == "netcenter") == true && !_finding) NetBox.Visibility = Visibility.Visible;
     }
 
     private RadioButton AddRail(Panel host, string label, string glyph, string tip, Action open)
@@ -469,8 +493,8 @@ public partial class MainWindow : Window
     private void OpenArea(MenuArea area)
     {
         // já está nesta área: só fecha a busca, sem sair da tela aberta
-        if (!_account && _area == area && _current is not null && NavigationMap.AreaOf(NavigationMap.SideKeyOf(_current)) == area) { CloseMenuSearch(); return; }
-        string key = area.Items.FirstOrDefault(i => i.Key != "admin")?.Key ?? area.Items[0].Key;
+        if (_area == area && _current is not null && NavigationMap.AreaOf(NavigationMap.SideKeyOf(_current)) == area) { CloseMenuSearch(); return; }
+        string key = area.Items[0].Key;
         // Jogos abre sempre na Biblioteca; as outras áreas voltam no último módulo usado
         if (area.Title != "Jogos" && AppServices.Settings.MenuLast.TryGetValue(area.Title, out string? last)
             && _areas[area].Items.Children.OfType<RadioButton>().Any(r => (string?)r.Tag == last && r.Visibility == Visibility.Visible)) key = last;
@@ -481,10 +505,8 @@ public partial class MainWindow : Window
     private void SyncMenu(string? sideKey, string page)
     {
         _finding = false;
-        if (page == "license") _account = true;
-        else if (sideKey is not null)
+        if (sideKey is not null)
         {
-            _account = false;
             _area = NavigationMap.AreaOf(sideKey);
             if (_area is not null && (!AppServices.Settings.MenuLast.TryGetValue(_area.Title, out string? last) || last != sideKey))
             {
@@ -498,20 +520,20 @@ public partial class MainWindow : Window
     private void PaintMenu(string? sideKey)
     {
         _railSearch!.IsChecked = _finding;
-        foreach (var (key, rail) in _railPages) rail.IsChecked = !_finding && !_account && _area is null && (sideKey is null ? rail.IsChecked == true : sideKey == key);
+        foreach (var (key, rail) in _railPages) rail.IsChecked = !_finding && _area is null && (sideKey is null ? rail.IsChecked == true : sideKey == key);
         foreach (var (area, (rail, items)) in _areas)
         {
-            bool on = !_account && _area == area;
+            bool on = _area == area;
             rail.IsChecked = on && !_finding;
             items.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         }
         if (sideKey != "netcenter") foreach (var (_, (radio, _)) in _netSections) radio.IsChecked = false;
-        NetBox.Visibility = !_finding && !_account && _netSeen && _area?.Items.Any(i => i.Key == "netcenter") == true ? Visibility.Visible : Visibility.Collapsed;
-        AccountRing.BorderBrush = _account && !_finding ? (Brush)FindResource("AccentBrush") : Brushes.Transparent;
-        ColumnTitle.Text = _finding ? "Buscar" : _account ? "Minha conta" : _area?.Title ?? "";
+        NetBox.Visibility = !_finding && _netSeen && _area?.Items.Any(i => i.Key == "netcenter") == true ? Visibility.Visible : Visibility.Collapsed;
+        AccountRing.BorderBrush = _area == NavigationMap.Areas[^1] && !_finding ? (Brush)FindResource("AccentBrush") : Brushes.Transparent;
+        ColumnTitle.Text = _finding ? "Buscar" : _area?.Title ?? "";
         SearchBox.Visibility = SearchResults.Visibility = _finding ? Visibility.Visible : Visibility.Collapsed;
         NavPanel.Visibility = _finding ? Visibility.Collapsed : Visibility.Visible;
-        bool show = _finding || _account || _area is not null;
+        bool show = _finding || _area is not null;
         if (show && MenuColumn.Visibility != Visibility.Visible) { MenuColumn.Visibility = Visibility.Visible; Motion.Enter(MenuColumn, fromY: 0); }
         else if (!show) MenuColumn.Visibility = Visibility.Collapsed;
     }
@@ -623,25 +645,47 @@ public partial class MainWindow : Window
         radio.Checked += (_, _) => { icon.Foreground = IconActive; Motion.Pop(icon); };
         radio.Unchecked += (_, _) => icon.Foreground = IconIdle;
         radio.Checked += Nav_Checked;
-        if (key == "admin") { radio.Visibility = Visibility.Collapsed; _adminNav = radio; }   // aparece só depois que o servidor confirma
+        if (NavigationMap.IsAdmin(key)) HideUntilAdmin(radio);
+        if (key == "adm-notices")
+        {
+            _noticeCount = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Brushes.Black };
+            var badge = new Border { Background = IconActive, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = _noticeCount, Visibility = Visibility.Collapsed };
+            DockPanel.SetDock(badge, Dock.Right);
+            content.Children.Insert(0, badge);
+        }
         host.Children.Add(radio);
     }
 
-    private RadioButton? _adminNav;
+    /// <summary>Aparece só depois que o servidor confirma a conta.</summary>
+    private void HideUntilAdmin(UIElement item) { item.Visibility = Visibility.Collapsed; _adminNav.Add(item); }
+
+    /// <summary>Número amarelo ao lado de Notificações.</summary>
+    internal void ShowNoticeCount(int count)
+    {
+        if (_noticeCount?.Parent is not Border badge) return;
+        _noticeCount.Text = count > 99 ? "99+" : count.ToString();
+        badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     /// <summary>
-    /// Mostra "Administrador" no menu só para a conta de administrador. Quem decide é o servidor (a mesma chamada da lista do
-    /// Suporte ao vivo responde vazio para as outras contas). Sem internet ou sem conta: o item continua escondido.
+    /// Mostra as telas do administrador na área Conta só para a conta de administrador. Quem decide é o servidor (a mesma chamada da lista do
+    /// Suporte ao vivo responde vazio para as outras contas). Sem internet ou sem conta: continuam escondidas.
     /// </summary>
     internal async void CheckAdminAsync()
     {
-        if (_adminNav is null || !Controls.InviteApi.Ready) return;
+        if (!Controls.InviteApi.Ready) { ShowAdmin(false); return; }
         try
         {
             var list = await Controls.InviteApi.Client.AdminSupportListAsync(Controls.InviteApi.License, Controls.InviteApi.Device);
-            _adminNav.Visibility = list is null ? Visibility.Collapsed : Visibility.Visible;
+            ShowAdmin(list is not null);
         }
         catch (MBExtreme.Core.Licensing.LicenseNetworkException) { /* sem internet: tenta de novo na próxima abertura */ }
+    }
+
+    private void ShowAdmin(bool admin)
+    {
+        foreach (var item in _adminNav) item.Visibility = admin ? Visibility.Visible : Visibility.Collapsed;
+        if (admin) AdminPulse.Start(); else AdminPulse.Stop();
     }
 
     private void FontSize_Click(object sender, RoutedEventArgs e) => Go("a11y");
@@ -766,7 +810,7 @@ public partial class MainWindow : Window
 
     private void Profile_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => Go("license");
 
-    private void Account_Click(object sender, RoutedEventArgs e) => Go("license");
+    private void Account_Click(object sender, RoutedEventArgs e) => OpenArea(NavigationMap.Areas[^1]);
 
     private void Activate_Click(object sender, RoutedEventArgs e)
     {
@@ -869,9 +913,17 @@ public partial class MainWindow : Window
         "pad-info" => new PadInfoPage(),
         "pad-analyzer" => new PadAnalyzerPage(),
         "service" => new ServicePage(),
-        "admin-live" => new AdminLivePage(),
         "netcenter" => new NetCenterPage(),
-        "admin-site" => new AdminSitePage(),
+        "adm-pcs" => new AdminPcsPage(),
+        "adm-service" => new AdminSessionsPage(),
+        "adm-notices" => new AdminNoticesPage(),
+        "adm-customers" => new AdminCustomersPage(),
+        "adm-keys" => new AdminKeysPage(),
+        "adm-messages" => new AdminMessagesPage(),
+        "adm-feedback" => new AdminFeedbackPage(),
+        "adm-affiliates" => new AdminAffiliatesPage(),
+        "adm-overview" => new AdminOverviewPage(),
+        "adm-sponsors" or "adm-games" or "adm-settings" => new AdminOnSitePage(key),
         "mbc-perf" => new PadPerfPage(),
         "pad-overclock" => new PadOverclockPage(),
         "pad-drivers" => new PadDriversPage(),

@@ -148,7 +148,8 @@ public class CentralRedeAoVivoTests
         foreach (string k in new[] { "hub-disks", "hub-drivers", "memory", "netcenter" }) Assert.Contains(k, side);
         var pt = StringComparer.Create(new System.Globalization.CultureInfo("pt-BR"), true);
         // grupos com título em ordem alfabética, e os itens de cada grupo também (Jogos e Meu PC têm a ordem escolhida pelo dono; Manutenção é alfabética dentro de cada título pequeno)
-        var groups = NavigationMap.Sidebar.Where(sec => sec.Header.Length > 0).ToList();
+        // "Links" (Suporte, Redes sociais, Sobre) e "Conta" ficam no fim do trilho, na ordem escolhida pelo dono
+        var groups = NavigationMap.Sidebar.Where(sec => sec.Header is not ("" or "Links" or "Conta")).ToList();
         Assert.Equal(groups.Select(g => g.Header).OrderBy(h => h, pt), groups.Select(g => g.Header));
         Assert.Equal(new[] { "hub-games", "hub-control", "bench" }, groups.Single(g => g.Header == "Jogos").Items.Select(i => i.Key));
         foreach (var g in groups.Where(g => g.Header is not ("Jogos" or "Meu PC")).SelectMany(g => g.Items.GroupBy(i => i.Group)))

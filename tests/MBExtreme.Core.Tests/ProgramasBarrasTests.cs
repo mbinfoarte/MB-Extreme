@@ -131,9 +131,9 @@ public class MenuTrilhoTests
     public void Areas_do_trilho_cobrem_todos_os_modulos_uma_vez()
     {
         var areas = MBExtreme.UI.NavigationMap.Areas;
-        Assert.Equal(new[] { "Criar", "Internet", "Jogos", "Manutenção", "Meu PC", "Ajuda" }, areas.Select(a => a.Short));
+        Assert.Equal(new[] { "Criar", "Internet", "Jogos", "Manutenção", "Meu PC", "Conta" }, areas.Select(a => a.Short));
         Assert.Equal(MBExtreme.UI.NavigationMap.Sidebar.SelectMany(s => s.Items).Select(i => i.Key),
-            new[] { "home", "live" }.Concat(areas.SelectMany(a => a.Items).Select(i => i.Key)));
+            new[] { "home", "live" }.Concat(areas.Take(5).SelectMany(a => a.Items).Select(i => i.Key)).Concat(MBExtreme.UI.NavigationMap.RailLinks.Select(i => i.Key)).Concat(areas[^1].Items.Select(i => i.Key)));
         Assert.Null(MBExtreme.UI.NavigationMap.AreaOf("home"));
         Assert.Null(MBExtreme.UI.NavigationMap.AreaOf(null));
         Assert.Equal("Manutenção", MBExtreme.UI.NavigationMap.AreaOf(MBExtreme.UI.NavigationMap.SideKeyOf("cleanup"))!.Title);

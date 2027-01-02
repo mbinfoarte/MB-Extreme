@@ -13,9 +13,17 @@ internal static class InviteApi
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
+    private static readonly Lazy<HttpClient> TourHttp = new(() => new HttpClient(new TourCentral()));
+
     public static bool Ready => AppServices.License.Config.Configured && AppServices.License.CurrentToken is not null;
 
     public static InviteClient Client => new(Http, AppServices.License.Config.ServerUrl);
+
+    /// <summary>Central do administrador (o servidor recusa as outras contas).</summary>
+    public static CentralClient Central => new(App.TourMode ? TourHttp.Value : Http, AppServices.License.Config.ServerUrl, License, Device);
+
+    /// <summary>A licença só quando é de uma conta. PC sem conta ou ativado por chave se identifica pelo segredo.</summary>
+    public static string? AccountLicense => Ready && !AppServices.License.IsKeyLicense ? License : null;
 
     public static string License => AppServices.License.CurrentToken ?? "";
 

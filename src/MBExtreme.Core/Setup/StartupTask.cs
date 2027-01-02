@@ -35,7 +35,7 @@ public static class StartupTask
 }
 
 /// <summary>Escolhas feitas no instalador, aplicadas pelo programa na primeira vez que abre (arquivo apagado depois).</summary>
-public sealed record FirstRunOptions(bool Widget, bool TrayAtStartup)
+public sealed record FirstRunOptions(bool Widget, bool TrayAtStartup, bool Support = true)
 {
     public const string FileName = "first-run.json";
 

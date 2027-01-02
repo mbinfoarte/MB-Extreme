@@ -83,7 +83,9 @@
                     </Border>
                     <TextBlock Margin="0,16,0,0" Text="Vamos montar um PC mais rápido?" FontSize="27" FontWeight="Bold" LineHeight="33" TextWrapping="Wrap" />
                     <TextBlock Margin="0,8,0,0" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
-                               Text="Leva menos de um minuto. Nada muda no Windows até você pedir dentro do programa." />
+                               Text="Leva menos de um minuto. Nenhum ajuste é feito no Windows até você pedir dentro do programa." />
+                    <TextBlock Margin="0,12,0,0" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"><Run Foreground="#FFC400" Text="✓" />  Abre com o Windows, ao lado do relógio</TextBlock>
+                    <TextBlock Margin="0,5,0,0" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"><Run Foreground="#FFC400" Text="✓" />  Suporte rápido da MB InfoArte ligado: o nome do PC, as peças e o ID de acesso aparecem para o suporte. Ninguém entra sem você aceitar. Usa o RustDesk. Dá para desligar em Opções ou em Suporte.</TextBlock>
                 </StackPanel>
 
                 <!-- As opções entram no lugar do texto, para a janela não crescer -->
@@ -97,6 +99,7 @@
                     <CheckBox x:Name="StartMenuBox" IsChecked="True" Margin="0,14,0,0" Foreground="{StaticResource TextBrush}"><TextBlock Text="Atalho no menu Iniciar" FontSize="13" Margin="7,1,0,0" /></CheckBox>
                     <CheckBox x:Name="DesktopBox" IsChecked="True" Margin="0,8,0,0" Foreground="{StaticResource TextBrush}"><TextBlock Text="Atalho na área de trabalho" FontSize="13" Margin="7,1,0,0" /></CheckBox>
                     <CheckBox x:Name="TrayBox" IsChecked="True" Margin="0,8,0,0" Foreground="{StaticResource TextBrush}"><TextBlock Text="Abrir com o Windows, ao lado do relógio" FontSize="13" Margin="7,1,0,0" /></CheckBox>
+                    <CheckBox x:Name="SupportBox" IsChecked="True" Margin="0,8,0,0" Foreground="{StaticResource TextBrush}"><TextBlock Text="Suporte rápido da MB InfoArte" FontSize="13" Margin="7,1,0,0" /></CheckBox>
                     <CheckBox x:Name="WidgetBox" IsChecked="True" Margin="0,8,0,0" Foreground="{StaticResource TextBrush}"><TextBlock Text="Mostrar a saúde do PC na barra de tarefas" FontSize="13" Margin="7,1,0,0" /></CheckBox>
                 </StackPanel>
 

@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace MBExtreme.Core.Licensing;
 
-public sealed class LicenseNetworkException(string message, Exception? inner = null) : Exception(message, inner);
+public class LicenseNetworkException(string message, Exception? inner = null) : Exception(message, inner);
 
 public sealed record DeviceCode(
     [property: JsonPropertyName("deviceCode")] string DeviceCodeValue,

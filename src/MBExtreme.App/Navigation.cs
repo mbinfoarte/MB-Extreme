@@ -127,8 +127,8 @@ internal static class NavigationMap
     };
 
     /// <summary>
-    /// Menu lateral: Painel e Ao vivo no topo, os módulos em grupos com título (grupos e itens em ordem alfabética) e, separados no fim,
-    /// os de informação (Nossas Redes, Suporte e Sobre).
+    /// Menu lateral: Painel e Ao vivo no topo, os módulos em grupos com título (grupos e itens em ordem alfabética), depois Suporte,
+    /// Redes sociais e Sobre e, no pé, a Conta (com as telas do administrador).
     /// Módulos com várias ferramentas abrem uma tela de abas (veja <see cref="Hubs"/>).
     /// </summary>
     public static IReadOnlyList<SideSection> Sidebar { get; } = new SideSection[]
@@ -184,27 +184,52 @@ internal static class NavigationMap
             new("rgb", "Iluminação RGB", "\uE790"),
             new("fans", "Fans e controladora", "\uE9CA"),
         }),
-        // informação (não são módulos do sistema): sempre no fim, separados por uma linha
-        new("", new SideItem[]
+        // direto no trilho, logo abaixo das áreas (ordem pedida pelo dono)
+        new(Links, new SideItem[]
         {
-            new("admin", "Administrador", "\uE7EF"),   // só aparece para a conta de administrador (AdminGate)
-            new("social", "Nossas Redes", "\uE716"),
             new("support", "Suporte", "\uE8F2"),
+            new("social", "Redes sociais", "\uE716"),
             new("hub-sobre", "Sobre", "\uE946"),
+        }),
+        // abre pelo botão Conta, no pé do trilho. As telas "adm-" só aparecem para a conta de administrador
+        new("Conta", new SideItem[]
+        {
+            new("license", "Conta e plano", "\uE77B"),
+            new("adm-service", "Atendimentos", "\uE823", "Atendimento"),
+            new("adm-pcs", "Computadores", "\uE7F4", "Atendimento"),
+            new("adm-notices", "Notificações", "\uEA8F", "Atendimento"),
+            new("adm-feedback", "Avaliações", "\uE734", "Clientes"),
+            new("adm-keys", "Chaves de licença", "\uE8D7", "Clientes"),
+            new("adm-customers", "Clientes", "\uE716", "Clientes"),
+            new("adm-messages", "Mensagens", "\uE8BD", "Clientes"),
+            new("adm-affiliates", "Afiliados e Pix", "\uE8C7", "Dinheiro"),
+            new("adm-sponsors", "Patrocinadores", "\uE789", "Dinheiro"),
+            new("adm-overview", "Visão geral", "\uE9D9", "Dinheiro"),
+            new("adm-games", "Perfis de jogos", "\uE7FC", "Programa"),
+            new("adm-settings", "Produtos e ajustes", "\uE713", "Programa"),
         }),
     };
 
+    /// <summary>Nome da seção cujos itens ficam direto no trilho, sem coluna.</summary>
+    private const string Links = "Links";
+
+    /// <summary>Suporte, Redes sociais e Sobre: um embaixo do outro no trilho, depois das áreas.</summary>
+    public static IReadOnlyList<SideItem> RailLinks { get; } = Sidebar.Single(s => s.Header == Links).Items;
+
+    /// <summary>Tela só do administrador? (o servidor confere a conta em cada chamada)</summary>
+    public static bool IsAdmin(string key) => key.StartsWith("adm-", StringComparison.Ordinal);
+
     /// <summary>
-    /// As áreas do trilho, na ordem de cima para baixo (Painel e Ao vivo ficam antes, direto no trilho). A última é a ajuda, no pé do trilho.
+    /// As áreas do menu, na ordem de cima para baixo (Painel e Ao vivo ficam antes, direto no trilho). A última é a Conta, no pé do trilho.
     /// </summary>
-    public static IReadOnlyList<MenuArea> Areas { get; } = Sidebar.Skip(1).Select(s => s.Header switch
+    public static IReadOnlyList<MenuArea> Areas { get; } = Sidebar.Skip(1).Where(s => s.Header != Links).Select(s => s.Header switch
     {
         "Criar conteúdo" => new MenuArea(s.Header, "Criar", "\uE714", s.Items),
         "Internet e proteção" => new MenuArea(s.Header, "Internet", "\uE774", s.Items),
         "Jogos" => new MenuArea(s.Header, "Jogos", "\uE7FC", s.Items),
         "Manutenção" => new MenuArea(s.Header, "Manutenção", "\uE90F", s.Items),
         "Meu PC" => new MenuArea(s.Header, "Meu PC", "\uE7F8", s.Items),
-        _ => new MenuArea("Ajuda e contato", "Ajuda", "\uE897", s.Items),
+        _ => new MenuArea("Minha conta", "Conta", "\uE77B", s.Items),
     }).ToList();
 
     /// <summary>A área onde o módulo fica (null para Painel, Ao vivo e telas fora do menu).</summary>
@@ -217,8 +242,6 @@ internal static class NavigationMap
     /// </summary>
     public static IReadOnlyDictionary<string, (string Title, string Key)[]> Hubs { get; } = new Dictionary<string, (string, string)[]>
     {
-        // Administrador: só a conta de administrador vê no menu (o servidor confere a conta em cada chamada)
-        ["admin"] = new[] { ("Site", "admin-site"), ("Suporte ao vivo", "admin-live") },
         ["programs"] = new[] { ("Instalar", "programs-install"), ("Atualizar", "programs-installed"), ("Desinstalador", "uninstaller") },
         ["hub-control"] = new[]
         {
@@ -276,7 +299,7 @@ internal static class NavigationMap
         ["diskmgr"] = ("\uEDA2", "criar, formatar e letras"), ["bios"] = ("\uE896", "versão e atualização"), ["recipe"] = ("\uE713", "passo a passo da placa"),
         ["driver-removal"] = ("\uE74D", "limpar driver antigo"),
         ["security"] = ("\uE72E", "antivírus e firewall"), ["restorepoints"] = ("\uE81C", "voltar o Windows"), ["undo"] = ("\uE7A7", "desfazer ajustes"),
-        ["support"] = ("\uE716", "acesso remoto"), ["admin-site"] = ("\uE774", "painel do site"), ["admin-live"] = ("\uE8F2", "quem pediu ajuda"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
+        ["support"] = ("\uE716", "acesso remoto"), ["suggest"] = ("\uE946", "ideias e pedidos"), ["about"] = ("\uE946", "versão e créditos"),
         ["tweaks-game"] = ("\uE713", "otimizar o PC para jogos"), ["gameboost"] = ("\uE945", "escolha o modo"),
         ["gamelibrary"] = ("\uE7FC", "achados sozinhos"), ["gamefps"] = ("\uE9D9", "medir FPS e gargalo"),
     };

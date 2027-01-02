@@ -73,6 +73,7 @@ internal sealed class LoginWindow : Window
     {
         var w = new LoginWindow(required: true) { ShowInTaskbar = true, Topmost = false };
         w.ShowDialog();
+        if (AppServices.Settings.LoginSkipped != w.Skipped) { AppServices.Settings.LoginSkipped = w.Skipped; AppServices.Settings.Save(); }
         return w.Success || w.Skipped;
     }
 

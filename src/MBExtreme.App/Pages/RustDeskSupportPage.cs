@@ -180,7 +180,7 @@ public sealed partial class RustDeskSupportPage : ToolPageBase
     private DockPanel BuildQuick()
     {
         var row = new DockPanel();
-        _quick.IsChecked = SupportPresence.Prefs.QuickSupport == true;
+        _quick.IsChecked = SupportPresence.Prefs.QuickOn;
         _quick.Checked += (_, _) => { SupportPresence.SetEnabled(true); PaintHelp(); SetStatus("Suporte rápido ligado.", "OkBrush"); };
         _quick.Unchecked += (_, _) => { SupportPresence.SetEnabled(false); PaintHelp(); SetStatus("Suporte rápido desligado: este PC saiu do painel da MB InfoArte.", "OkBrush"); };
         DockPanel.SetDock(_quick, Dock.Left);
@@ -199,6 +199,14 @@ public sealed partial class RustDeskSupportPage : ToolPageBase
         var text = new StackPanel();
         text.Children.Add(new TextBlock { Text = "Suporte rápido da MB InfoArte", FontSize = 14, FontWeight = FontWeights.SemiBold });
         text.Children.Add(Muted("O suporte vê quando este PC está com o MB aberto e pede acesso sem você passar ID e senha. Você sempre aceita ou recusa na tela. Nunca enviamos a senha.", 11.5));
+        var startup = new CheckBox { Content = new TextBlock { Text = "Abrir com o Windows, ao lado do relógio", FontSize = 12.5, Margin = new Thickness(4, 1, 0, 0) }, IsChecked = AppServices.Settings.StartWithWindows, Foreground = Brush("TextBrush"), Margin = new Thickness(0, 9, 0, 0) };
+        startup.Click += (_, _) =>
+        {
+            bool on = startup.IsChecked == true;
+            if (!SupportPresence.SetStartup(on)) { startup.IsChecked = !on; SetStatus("O Windows não deixou mudar a inicialização automática.", "BadBrush"); return; }
+            SetStatus(on ? "O MB Extreme abre com o Windows, ao lado do relógio." : "O MB Extreme não abre mais sozinho com o Windows.", "OkBrush");
+        };
+        text.Children.Add(startup);
         row.Children.Add(text);
         PaintHelp();
         return row;
@@ -207,12 +215,10 @@ public sealed partial class RustDeskSupportPage : ToolPageBase
     private void PaintHelp()
     {
         var prefs = SupportPresence.Prefs;
-        _help.Visibility = prefs.QuickSupport == true && InviteUiReady ? Visibility.Visible : Visibility.Collapsed;
+        _help.Visibility = prefs.QuickOn && SupportPresence.Available ? Visibility.Visible : Visibility.Collapsed;
         _help.Content = prefs.HelpActive(DateTime.Now) ? "Cancelar pedido de ajuda" : "Pedir ajuda";
-        if (!InviteUiReady) { _quick.IsEnabled = false; _quick.ToolTip = "Entre na sua conta para usar o suporte rápido."; }
     }
 
-    private static bool InviteUiReady => MBExtreme.UI.Controls.InviteApi.Ready;
 
     private DockPanel BuildUnattended()
     {
